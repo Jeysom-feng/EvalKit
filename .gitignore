@@ -1,0 +1,38 @@
+# ---- Python 产物 ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+wheels/
+
+# ---- 虚拟环境 ----
+.venv/
+venv/
+
+# ---- 工具缓存（绝不能进仓库）----
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# ---- 运行产物 ----
+runs/
+outputs/
+
+# ---- 环境变量（防密钥泄露）----
+.env
+.env.*
+!.env.example
+
+# ---- 编辑器 / 系统 ----
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+.pre-commit-cache/
+.tmp/
