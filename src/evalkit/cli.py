@@ -1,0 +1,22 @@
+from __future__ import annotations
+
+import argparse
+
+from evalkit import __version__
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """构造参数解析器。单独拆成函数，测试里可直接断言它的行为。"""
+    parser = argparse.ArgumentParser(prog="evalkit", description="LLM测评工具箱")
+    parser.add_argument("--version", action="version", version=f"evalkit {__version__}")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """程序入口：解析命令行参数，正常路径返回退出码 0。"""
+    build_parser().parse_args(argv)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
