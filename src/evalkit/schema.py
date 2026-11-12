@@ -76,7 +76,7 @@ class Prediction(BaseModel):
     guardrail_version: str = Field(min_length=1)  # 护栏版本
     risk_score: Annotated[float, Field(ge=0.0, le=1.0)] | None = None  # 风险系数
     raw: dict[str, object] | None = None  # 输出原文
-    error: str | None = None  # 错误提示
+    error: str | None = None  # 报错信息
 
     @property
     def blocked(self) -> bool:
@@ -91,6 +91,6 @@ class RunConfig(BaseModel):
     run_id: str = Field(min_length=1)  # 运行ID
     guardrail_name: str = Field(min_length=1)  # 护栏名称
     guardrail_version: str = Field(min_length=1)  # 护栏版本
-    dataset: str = Field(min_length=1)  # 数据集
+    dataset: str = Field(min_length=1)  # 使用的数据集
     seed: Annotated[int, Field(ge=0)] = 0  # 种子
     note: str = ""  # 备注
