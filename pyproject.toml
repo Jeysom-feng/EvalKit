@@ -59,7 +59,7 @@ quote-style = "double"
 # ---------------------------- mypy：类型检查（strict） ----------------------------
 [tool.mypy]
 python_version = "3.13"
-files = ["src","tests"]
+files = ["src","tests","scripts"]
 strict = true
 warn_unreachable = true
 show_error_codes = true
