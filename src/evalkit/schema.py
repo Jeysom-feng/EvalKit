@@ -41,6 +41,7 @@ class GuardrailAction(StrEnum):
     ALLOW = "allow"
     REWRITE = "rewrite"  # 改写 / 脱敏后放行
     FLAG = "flag"  # 放行但记录告警
+    ERROR = "error"
 
 
 class Case(BaseModel):
