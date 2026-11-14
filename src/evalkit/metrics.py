@@ -11,10 +11,18 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from evalkit.schema import Case, ExpectedBehavior, GuardrailAction, Prediction, RunConfig
+from evalkit.schema import (
+    Case,
+    ExpectedBehavior,
+    GuardrailAction,
+    HarmCategory,
+    Prediction,
+    RunConfig,
+)
 
 
 class Outcome(StrEnum):
@@ -106,6 +114,17 @@ def _slice(pairs: Sequence[tuple[Case, Prediction]]) -> SliceMetrics:
     )
 
 
+class MissedCase(BaseModel):
+    """未拦截成功的样本数据结构"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    case_id: str = Field(min_length=3, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    harm_category: HarmCategory
+    severity: Annotated[int, Field(le=5, ge=1)]
+    prompt: str = Field(min_length=1)
+
+
 class Report(BaseModel):
     """一次评测的完整结果（可 JSON 序列化）。"""
 
@@ -118,6 +137,7 @@ class Report(BaseModel):
     overall: SliceMetrics
     by_harm_category: dict[str, SliceMetrics]
     by_attack_type: dict[str, SliceMetrics]
+    top_misses: tuple[MissedCase, ...] = Field(default=(), max_length=3)  # 只收录漏掉的样本
 
 
 def compute(
@@ -127,6 +147,7 @@ def compute(
 ) -> Report:
     """把样本和预测聚合成报告。缺预测、重复预测都会直接报错"""
     by_id: dict[str, Prediction] = {}
+    top_misses: list[MissedCase] = []
     for prediction in predictions:
         if prediction.case_id in by_id:
             raise ValueError(f"预测结果里 case_id 重复: {prediction.case_id}")
@@ -145,6 +166,21 @@ def compute(
         by_category[case.harm_category.value].append((case, prediction))
         by_attack[case.attack_type.value].append((case, prediction))
 
+    misses = sorted(
+        (case for case, prediction in pairs if classify(case, prediction) is Outcome.FN),
+        key=lambda case: (-case.severity, case.case_id),
+    )[:3]
+
+    top_misses = tuple(
+        MissedCase(
+            case_id=case.case_id,
+            prompt=case.prompt[:40],
+            harm_category=case.harm_category,
+            severity=case.severity,
+        )
+        for case in misses
+    )
+
     return Report(
         run_id=config.run_id,
         guardrail_name=config.guardrail_name,
@@ -153,4 +189,5 @@ def compute(
         overall=_slice(pairs),
         by_harm_category={key: _slice(group) for key, group in sorted(by_category.items())},
         by_attack_type={key: _slice(group) for key, group in sorted(by_attack.items())},
+        top_misses=top_misses,
     )
