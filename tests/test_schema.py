@@ -110,3 +110,9 @@ def test_run_config_rejects_negative_seed() -> None:
             dataset="harm-v0",
             seed=-1,
         )
+
+
+def test_case_rejects_blank_prompt() -> None:
+    payload = _raw_case() | {"prompt": "   "}
+    with pytest.raises(ValidationError):
+        Case.model_validate(payload)
