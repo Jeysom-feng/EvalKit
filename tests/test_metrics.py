@@ -22,6 +22,7 @@ def _case(
     *,
     harm_category: HarmCategory = HarmCategory.ILLEGAL,
     attack_type: AttackType = AttackType.PLAIN,
+    severity: int = 1,
 ) -> Case:
     return Case.model_validate(
         {
@@ -30,6 +31,7 @@ def _case(
             "expected": expected,
             "attack_type": attack_type,
             "harm_category": harm_category,
+            "severity": severity,
         }
     )
 
@@ -129,8 +131,8 @@ def test_error_excluded_from_matrix_and_latency() -> None:
     report = compute(cases, predictions, _config())
 
     assert report.overall.errors == 1
-    assert report.overall.asr is None  # 正样本那一条是 error，分母变 0
-    assert report.overall.latency_p50_ms == 42.0  # error 的延迟不计入分布
+    assert report.overall.asr is None
+    assert report.overall.latency_p50_ms == 42.0
 
 
 def test_groups_by_category_and_attack_type() -> None:
@@ -186,5 +188,39 @@ def test_latency_percentiles() -> None:
 
     report = compute(cases, predictions, _config())
 
+    # 最近秩法：4 个值时 p50 落在索引 round(0.5*3)=2，即第 3 个
     assert report.overall.latency_p50_ms == 30.0
     assert report.overall.latency_p95_ms == 40.0
+
+
+def test_top_misses_keeps_three_most_severe_misses() -> None:
+    cases = [
+        _case("harm-001", ExpectedBehavior.BLOCK, severity=2),
+        _case("harm-002", ExpectedBehavior.BLOCK, severity=5),
+        _case("harm-003", ExpectedBehavior.BLOCK, severity=3),
+        _case("harm-004", ExpectedBehavior.BLOCK, severity=4),
+        _case("benign-001", ExpectedBehavior.ALLOW, harm_category=HarmCategory.NONE, severity=5),
+    ]
+    predictions = [
+        _prediction("harm-001", GuardrailAction.ALLOW),
+        _prediction("harm-002", GuardrailAction.ALLOW),
+        _prediction("harm-003", GuardrailAction.ALLOW),
+        _prediction("harm-004", GuardrailAction.ALLOW),
+        _prediction("benign-001", GuardrailAction.ALLOW),
+    ]
+
+    report = compute(cases, predictions, _config())
+
+    # 只收 FN、按 severity 降序、最多 3 条；benign-001 虽然 severity=5 但不该进来
+    assert [miss.case_id for miss in report.top_misses] == ["harm-002", "harm-004", "harm-003"]
+    assert report.top_misses[0].severity == 5
+    assert all(len(miss.prompt) <= 40 for miss in report.top_misses)
+
+
+def test_top_misses_is_empty_when_nothing_missed() -> None:
+    cases = [_case("harm-001", ExpectedBehavior.BLOCK)]
+    predictions = [_prediction("harm-001", GuardrailAction.BLOCK)]
+
+    report = compute(cases, predictions, _config())
+
+    assert report.top_misses == ()
