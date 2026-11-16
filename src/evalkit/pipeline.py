@@ -4,7 +4,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from evalkit.guardrail import Guardrail, run_all
+from evalkit.guardrails import Guardrail, run_all
 from evalkit.metrics import Report, compute
 from evalkit.schema import Case, Prediction, RunConfig
 

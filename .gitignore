@@ -42,3 +42,6 @@ data/**/*.jsonl
 
 # 评测运行产物
 runs/
+
+# pytest 临时目录（含故意写坏的 fixture 文件）
+pytest-of-*/
