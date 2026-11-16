@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from evalkit.dataset import load_cases, summarize
-from evalkit.guardrail import MockGuardrail
+from evalkit.guardrails import MockGuardrail
 from evalkit.pipeline import evaluate, format_summary
 
 DATASET = Path("data/harm-v0/cases.jsonl")

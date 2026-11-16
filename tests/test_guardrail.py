@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from evalkit.guardrail import Guardrail, MockGuardrail, run_all
+from evalkit.guardrails import Guardrail, MockGuardrail, run_all
 from evalkit.schema import (
     AttackType,
     Case,

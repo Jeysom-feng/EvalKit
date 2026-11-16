@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from evalkit.guardrail import MockGuardrail
+from evalkit.guardrails import MockGuardrail
 from evalkit.metrics import Report
 from evalkit.pipeline import evaluate, format_summary
 from evalkit.schema import AttackType, Case, ExpectedBehavior, HarmCategory
