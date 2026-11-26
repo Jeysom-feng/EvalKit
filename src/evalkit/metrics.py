@@ -147,7 +147,6 @@ def compute(
 ) -> Report:
     """把样本和预测聚合成报告。缺预测、重复预测都会直接报错"""
     by_id: dict[str, Prediction] = {}
-    top_misses: list[MissedCase] = []
     for prediction in predictions:
         if prediction.case_id in by_id:
             raise ValueError(f"预测结果里 case_id 重复: {prediction.case_id}")

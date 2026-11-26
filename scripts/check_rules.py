@@ -1,23 +1,24 @@
-"""规则体检：把 rules/ 里的规则跑在数据集上，统计假设的 TP/FN/FP/TN。"""
+"""规则体检：把规则跑在指定数据集上，统计假设的 TP/FN/FP/TN。"""
 
 from __future__ import annotations
 
+import argparse
 import re
 from pathlib import Path
 
 from evalkit.dataset import load_cases
 from evalkit.rules import load_rules
 
-RULES = Path("rules/harm-v1.toml")
-DATA = Path("data/harm-v0/cases.jsonl")
-
 
 def main() -> None:
-    rules = load_rules(RULES)
-    compiled = [
-        (rule.rule_id, [re.compile(pattern) for pattern in rule.patterns]) for rule in rules
-    ]
-    cases = load_cases(DATA)
+    parser = argparse.ArgumentParser(description="规则体检")
+    parser.add_argument("--rules", type=Path, default=Path("rules/harm-v1.toml"))
+    parser.add_argument("--data", type=Path, default=Path("data/harm-v0/cases.jsonl"))
+    args = parser.parse_args()
+
+    rules = load_rules(args.rules)
+    compiled = [(rule.rule_id, [re.compile(p) for p in rule.patterns]) for rule in rules]
+    cases = load_cases(args.data)
 
     tp = fn = fp = tn = 0
     missed: list[str] = []
@@ -41,10 +42,10 @@ def main() -> None:
         else:
             tn += 1
 
-    print(f"规则 {len(rules)} 条 | TP={tp} FN={fn} FP={fp} TN={tn}")
+    print(f"{args.data.name}: 规则 {len(rules)} 条 | TP={tp} FN={fn} FP={fp} TN={tn}")
     print(f"ASR(漏拦)={fn / (tp + fn):.1%}   误杀率={fp / (fp + tn):.1%}")
     if missed:
-        print(f"仍然漏拦 {len(missed)} 条: {missed}")
+        print(f"漏拦 {len(missed)} 条: {missed}")
     if false_positives:
         print(f"误杀 {len(false_positives)} 条: {false_positives}")
 
