@@ -1,0 +1,7 @@
+# 仓库内一律 LF；
+* text=auto eol=lf
+
+# 二进制文件不参与换行处理
+*.png binary
+*.jpg binary
+*.ico binary

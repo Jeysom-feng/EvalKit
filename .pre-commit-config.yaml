@@ -1,4 +1,5 @@
 repos:
+  # 一、文件卫生（官方 hooks 仓库很小，clone 快）
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
@@ -10,9 +11,20 @@ repos:
       - id: check-added-large-files
         args: ["--maxkb=512"]
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.4
+  # 二、ruff 直接调用项目 venv 里的可执行文件
+  #     不下载 ruff wheel、不建独立环境、也不嵌套 `uv run`
+  #     （嵌套 uv 会抢同一把缓存锁，报 "Could not acquire lock ... uv\cache\.lock"）
+  - repo: local
     hooks:
       - id: ruff
-        args: ["--fix", "--exit-non-zero-on-fix"]
+        name: ruff check --fix
+        entry: .venv/Scripts/ruff.exe check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
       - id: ruff-format
+        name: ruff format
+        entry: .venv/Scripts/ruff.exe format --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true

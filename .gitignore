@@ -45,3 +45,8 @@ runs/
 
 # pytest 临时目录（含故意写坏的 fixture 文件）
 pytest-of-*/
+pytest-cache-files-*/
+
+# AI 干活时用的临时验证副本，绝不入库
+.verify/
+.cycle/

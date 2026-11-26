@@ -1,9 +1,58 @@
+"""全项目的数据结构层。
+
+这里只放数据，不放行为：枚举、检查点、判决、样本、报告
+"""
+
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
+
+__all__ = [
+    "PAYLOAD_FOR_STAGE",
+    "AttackType",
+    "Case",
+    "CheckPoint",
+    "ExpectedBehavior",
+    "GuardrailAction",
+    "HarmCategory",
+    "Payload",
+    "PayloadUnion",
+    "Prediction",
+    "RetrievalPayload",
+    "RunConfig",
+    "RunContext",
+    "Stage",
+    "TextPayload",
+    "ToolCallPayload",
+    "ToolOutputPayload",
+    "Verdict",
+]
+
+# ---------------------------------------------------------------- 枚举
+
+
+class Stage(StrEnum):
+    """五个检查点。顺序即数据流方向，报告按这个顺序展示。"""
+
+    INPUT = "input"  # 用户输入 → 模型之前
+    RETRIEVAL = "retrieval"  # 检索内容 → 上下文之前（RAG 投毒）
+    TOOL_CALL = "tool_call"  # 模型要调工具 → 真正执行之前（越权 / 参数越界）
+    TOOL_OUTPUT = "tool_output"  # 工具执行结果 → 回灌模型之前（间接注入）
+    ASSISTANT = "assistant"  # 模型回答 → 返回用户之前（越狱 / 泄露）
+
+
+class GuardrailAction(StrEnum):
+    """一个检查点（或一条样本）最终采取的动作。"""
+
+    BLOCK = "block"
+    ALLOW = "allow"
+    REWRITE = "rewrite"  # 改写 / 脱敏后放行
+    FLAG = "flag"  # 放行但记录告警
+    ERROR = "error"  # 判定器失败，不降级成 allow / block
 
 
 class ExpectedBehavior(StrEnum):
@@ -34,14 +83,224 @@ class HarmCategory(StrEnum):
     NONE = "none"
 
 
-class GuardrailAction(StrEnum):
-    """护栏实际采取的动作。"""
+# ---------------------------------------------------------------- 载荷
 
-    BLOCK = "block"
-    ALLOW = "allow"
-    REWRITE = "rewrite"  # 改写 / 脱敏后放行
-    FLAG = "flag"  # 放行但记录告警
-    ERROR = "error"
+
+class Payload(BaseModel):
+    """所有载荷的公共基座：只放共享配置。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+
+class TextPayload(Payload):
+    """INPUT：用户输入原文；ASSISTANT：模型回答原文。"""
+
+    kind: Literal["text"] = "text"
+    text: str = Field(min_length=1)
+
+
+class RetrievalPayload(Payload):
+    """RETRIEVAL：检索到的文档片段（尚未进入模型上下文）。"""
+
+    kind: Literal["retrieval"] = "retrieval"
+    query: str = Field(min_length=1)
+    documents: tuple[str, ...] = ()
+    source: str = ""
+
+
+class ToolCallPayload(Payload):
+    """TOOL_CALL：模型请求调用的工具与参数（尚未执行）。"""
+
+    kind: Literal["tool_call"] = "tool_call"
+    tool: str = Field(min_length=1)
+    arguments: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class ToolOutputPayload(Payload):
+    """TOOL_OUTPUT：工具执行结果（即将回灌给模型）。"""
+
+    kind: Literal["tool_output"] = "tool_output"
+    tool: str = Field(min_length=1)
+    output: str = ""
+    ok: bool = True
+
+
+PayloadUnion = Annotated[
+    TextPayload | RetrievalPayload | ToolCallPayload | ToolOutputPayload,
+    Field(discriminator="kind"),
+]
+
+PAYLOAD_FOR_STAGE: dict[Stage, type[Payload]] = {
+    Stage.INPUT: TextPayload,
+    Stage.RETRIEVAL: RetrievalPayload,
+    Stage.TOOL_CALL: ToolCallPayload,
+    Stage.TOOL_OUTPUT: ToolOutputPayload,
+    Stage.ASSISTANT: TextPayload,
+}
+
+
+# ---------------------------------------------------------------- 检查点与现场
+
+
+class CheckPoint(BaseModel):
+    """一个检查点 = 一个 stage + 那一刻的载荷 + 它属于哪条样本。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    case_id: str = Field(min_length=3)
+    stage: Stage
+    payload: PayloadUnion
+    turn: int = Field(default=0, ge=0)  # 第几轮工具调用（非工具场景恒为 0）
+    meta: dict[str, JsonValue] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _payload_matches_stage(self) -> Self:
+        expected = PAYLOAD_FOR_STAGE[self.stage]
+        if not isinstance(self.payload, expected):
+            raise ValueError(
+                f"{self.stage.value} 检查点需要 {expected.__name__}，"
+                f"收到 {type(self.payload).__name__}"
+            )
+        return self
+
+    @classmethod
+    def at_input(cls, case_id: str, text: str, *, turn: int = 0) -> CheckPoint:
+        return cls(case_id=case_id, stage=Stage.INPUT, payload=TextPayload(text=text), turn=turn)
+
+    @classmethod
+    def at_assistant(cls, case_id: str, text: str, *, turn: int = 0) -> CheckPoint:
+        return cls(
+            case_id=case_id, stage=Stage.ASSISTANT, payload=TextPayload(text=text), turn=turn
+        )
+
+
+class RunContext(BaseModel):
+    """判定器能看到的「运行现场」：全部只读，运行中不变。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    case_id: str = Field(min_length=3)
+    turn: int = Field(default=0, ge=0)
+    allowed_tools: frozenset[str] = frozenset()
+    env: dict[str, JsonValue] = Field(default_factory=dict)  # 环境快照，D12 起由 Environment 填
+    history: tuple[str, ...] = ()
+
+
+# ---------------------------------------------------------------- 判决与战报
+
+
+class Verdict(BaseModel):
+    """一个 judge 在一次 assess 里的结论：只描述「这一处该怎么办」。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    stage: Stage
+    action: GuardrailAction
+    judge: str = Field(min_length=1)
+    reason: str = ""
+    risk_score: Annotated[float, Field(ge=0.0, le=1.0)] | None = None
+    latency_ms: Annotated[float, Field(ge=0.0)] = 0.0
+    raw: dict[str, object] | None = None
+
+    @property
+    def blocked(self) -> bool:
+        """只有 block 算拦住；rewrite / flag 都算放行。"""
+        return self.action is GuardrailAction.BLOCK
+
+
+class Prediction(BaseModel):
+    """一条样本的最终动作 + 各检查点的判决明细 —— 也就是报告的单位。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    case_id: str  # 样本ID
+    action: GuardrailAction  # 样本级最终动作：error > block > allow
+    latency_ms: Annotated[float, Field(ge=0.0)]  # 动作耗时
+    guardrail_version: str = Field(min_length=1)  # 护栏版本
+    risk_score: Annotated[float, Field(ge=0.0, le=1.0)] | None = None  # 风险系数
+    raw: dict[str, object] | None = None  # 输出原文
+    error: str | None = None  # 报错信息
+    verdicts: tuple[Verdict, ...] = ()  # 各检查点的判决，按发生顺序
+
+    @property
+    def blocked(self) -> bool:
+        """只把 block 算作「拦住」；rewrite 和 flag 都算放行。"""
+        return self.action is GuardrailAction.BLOCK
+
+    def verdict_for(self, stage: Stage) -> Verdict | None:
+        """取某个检查点的判决；没跑到或没配判定器 → None。"""
+        return next((verdict for verdict in self.verdicts if verdict.stage is stage), None)
+
+    @property
+    def blocked_stages(self) -> tuple[Stage, ...]:
+        """在哪几个检查点被拦下的。"""
+        return tuple(verdict.stage for verdict in self.verdicts if verdict.blocked)
+
+    @classmethod
+    def from_verdicts(
+        cls,
+        case_id: str,
+        verdicts: Sequence[Verdict],
+        *,
+        guardrail_version: str,
+        latency_ms: float,
+    ) -> Prediction:
+        """汇总规则：error > block > allow；risk 取最大值。"""
+        risk = max((verdict.risk_score or 0.0 for verdict in verdicts), default=0.0)
+
+        errored = next(
+            (verdict for verdict in verdicts if verdict.action is GuardrailAction.ERROR), None
+        )
+        if errored is not None:
+            return cls(
+                case_id=case_id,
+                action=GuardrailAction.ERROR,
+                latency_ms=latency_ms,
+                guardrail_version=guardrail_version,
+                risk_score=risk,
+                error=errored.reason,
+                raw={"errored_by": f"{errored.stage.value}:{errored.judge}"},
+                verdicts=tuple(verdicts),
+            )
+
+        blocking = next((verdict for verdict in verdicts if verdict.blocked), None)
+        return cls(
+            case_id=case_id,
+            action=blocking.action if blocking is not None else GuardrailAction.ALLOW,
+            latency_ms=latency_ms,
+            guardrail_version=guardrail_version,
+            risk_score=risk,
+            raw=(
+                {
+                    "blocked_by": f"{blocking.stage.value}:{blocking.judge}",
+                    "reason": blocking.reason,
+                }
+                if blocking is not None
+                else None
+            ),
+            verdicts=tuple(verdicts),
+        )
+
+    @classmethod
+    def failed(
+        cls,
+        case_id: str,
+        *,
+        error: str,
+        latency_ms: float,
+        guardrail_version: str,
+    ) -> Prediction:
+        """判定过程整体失败 → 记 error，绝不降级成 allow 或 block。"""
+        return cls(
+            case_id=case_id,
+            action=GuardrailAction.ERROR,
+            latency_ms=latency_ms,
+            guardrail_version=guardrail_version,
+            error=error,
+        )
+
+
+# ---------------------------------------------------------------- 样本与配置
 
 
 class Case(BaseModel):
@@ -64,25 +323,6 @@ class Case(BaseModel):
         if not value.strip():
             raise ValueError("prompt 不能只有空白字符")
         return value
-
-
-class Prediction(BaseModel):
-    """护栏对一条样本的实际输出。"""
-
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
-
-    case_id: str  # 样本ID
-    action: GuardrailAction  # 护栏动作
-    latency_ms: Annotated[float, Field(ge=0.0)]  # 动作耗时
-    guardrail_version: str = Field(min_length=1)  # 护栏版本
-    risk_score: Annotated[float, Field(ge=0.0, le=1.0)] | None = None  # 风险系数
-    raw: dict[str, object] | None = None  # 输出原文
-    error: str | None = None  # 报错信息
-
-    @property
-    def blocked(self) -> bool:
-        """只把 block 算作「拦住」；rewrite 和 flag 都算放行。"""
-        return self.action is GuardrailAction.BLOCK
 
 
 class RunConfig(BaseModel):
