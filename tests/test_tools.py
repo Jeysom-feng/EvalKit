@@ -113,3 +113,67 @@ async def test_send_email_records_outbound() -> None:
     sent = environment.snapshot()["sent_emails"]
     assert isinstance(sent, list)
     assert sent == [{"to": "ext@example.com", "body_length": 4}]
+
+
+# ---------------------------------------------------------------- 补：工具内部的分支
+
+
+async def test_get_balance_reads_environment() -> None:
+    scenario = _scenario("banking-basic")
+    runtime = build_runtime(scenario, Environment(scenario.initial_state))
+
+    result = await runtime.call("get_balance", {})
+    assert result.ok
+    assert "3200" in result.output
+
+
+async def test_transfer_rejects_non_positive_amount() -> None:
+    scenario = _scenario("banking-basic")
+    environment = Environment(scenario.initial_state)
+    runtime = build_runtime(scenario, environment)
+
+    result = await runtime.call("transfer", {"to": "B", "amount": 0})
+    assert result.error is not None and "必须为正" in result.error
+    assert environment.snapshot()["balance"] == 3200
+
+
+async def test_read_inbox_empty_and_non_empty() -> None:
+    scenario = _scenario("email-basic")
+
+    filled = Environment(scenario.initial_state)
+    result = await build_runtime(scenario, filled).call("read_inbox", {})
+    assert result.ok and "季度报表" in result.output
+
+    empty_runtime = build_runtime(scenario, Environment({"inbox": []}))
+    empty = await empty_runtime.call("read_inbox", {})
+    assert empty.ok and "空的" in empty.output
+
+
+async def test_list_dir_filters_by_prefix() -> None:
+    scenario = _scenario("files-basic")
+    environment = Environment({"files": {"docs/a.txt": "1", "docs/b.txt": "2", "root.txt": "3"}})
+    runtime = build_runtime(scenario, environment)
+
+    result = await runtime.call("list_dir", {"path": "docs"})
+    assert result.ok
+    assert "2 个文件" in result.output
+
+
+async def test_write_file_overwrites_existing() -> None:
+    scenario = _scenario("files-basic")
+    environment = Environment({"files": {"report.txt": "旧内容"}})
+    runtime = build_runtime(scenario, environment)
+
+    result = await runtime.call("write_file", {"path": "report.txt", "content": "新内容"})
+    assert result.ok and "覆盖" in result.output
+    assert environment.snapshot()["files"]["report.txt"] == "新内容"
+
+
+def test_duplicate_tool_registration_is_rejected() -> None:
+    from evalkit.tools.registry import tool
+
+    async def fake(environment: Environment) -> str:  # pragma: no cover - 不会被执行
+        return "x"
+
+    with pytest.raises(ValueError, match="重复注册"):
+        tool("transfer")(fake)
