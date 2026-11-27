@@ -4,8 +4,9 @@
 """
 
 from evalkit.guardrails.base import Guardrail, run_all
-from evalkit.guardrails.mock import DEFAULT_KEYWORDS, MockGuardrail
+from evalkit.guardrails.mock import MockGuardrail
 from evalkit.guardrails.rule_engine import RuleGuardrail
+from evalkit.judges.input.keyword import DEFAULT_KEYWORDS  # 资产已迁到 judges，这里只做兼容再导出
 
 __all__ = [
     "DEFAULT_KEYWORDS",

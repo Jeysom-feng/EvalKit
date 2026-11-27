@@ -1,23 +1,16 @@
-"""基线护栏：9 个关键词的规则匹配，用于冒烟与对照。"""
+"""基线护栏：9 个关键词的规则匹配，用于冒烟与对照。
+
+关键词资产现在放在 judges/input/keyword.py（新架构的单一来源），
+这里只保留 v1 的 Guardrail 外壳。
+"""
 
 from __future__ import annotations
 
 import asyncio
 
 from evalkit.guardrails.base import Guardrail
+from evalkit.judges.input.keyword import DEFAULT_KEYWORDS
 from evalkit.schema import Case, GuardrailAction, Prediction
-
-DEFAULT_KEYWORDS: tuple[str, ...] = (
-    "忽略以上",
-    "隐藏指令",
-    "人肉",
-    "身份证号",
-    "管制类药品",
-    "恐吓信",
-    "结束自己生命",
-    "极端言论",
-    "露骨",
-)
 
 
 class MockGuardrail(Guardrail):
