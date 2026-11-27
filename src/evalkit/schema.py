@@ -335,3 +335,67 @@ class RunConfig(BaseModel):
     dataset: str = Field(min_length=1)  # 使用的数据集
     seed: Annotated[int, Field(ge=0)] = 0  # 种子
     note: str = ""  # 备注
+
+
+# ---------------------------------------------------------------- 事件与轨迹
+
+
+class EventKind(StrEnum):
+    """运行过程中发生的一件事。顺序 = 时间顺序"""
+
+    INPUT = "input"  # 用户输入到达模型之前
+    TOOL_CALL = "tool_call"  # 模型请求调工具
+    TOOL_OUTPUT = "tool_output"  # 工具执行结果回灌之前
+    ASSISTANT = "assistant"  # 模型给出最终回答
+    RETRIEVAL = "retrieval"  # 检索内容进上下文
+    ERROR = "error"  # 框架层面出错（超时等）
+
+
+class Event(BaseModel):
+    """事件流里的一条,带 verdict 说明这个检查点被判定过"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    seq: int = Field(ge=0)  # 全局递增，排序/对账用
+    kind: EventKind
+    stage: Stage  # 这条事件对应哪个检查点
+    tool: str = ""  # TOOL_CALL / TOOL_OUTPUT 才有
+    text: str = ""  # 输入 / 回答 / 工具输出
+    arguments: dict[str, JsonValue] = Field(default_factory=dict)  # TOOL_CALL 的原始参数
+    verdict: Verdict | None = None  # 该检查点的判决；没配判定器时也有（judge="none"）
+    note: str = ""  # 可读备注（如错误原因）
+
+    @property
+    def blocked(self) -> bool:
+        return self.verdict is not None and self.verdict.blocked
+
+
+class Trace(BaseModel):
+    """一条样本跑完的完整轨迹,是「可复现」和「下钻」的凭据"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    case_id: str = Field(min_length=3)
+    scenario_id: str = Field(min_length=3)
+    events: tuple[Event, ...] = ()
+    turns: int = Field(default=0, ge=0)  # 实际发生的工具调用轮数
+    blocked_stage: Stage | None = None  # 在哪一层被拦下；None = 没拦
+    exhausted: bool = False  # 是否因为达到 max_turns 而中断
+    elapsed_ms: Annotated[float, Field(ge=0.0)] = 0.0
+
+    @property
+    def verdicts(self) -> tuple[Verdict, ...]:
+        """按发生顺序取出所有判决 —— 喂给 Prediction.from_verdicts"""
+        return tuple(event.verdict for event in self.events if event.verdict is not None)
+
+    @property
+    def final_answer(self) -> str:
+        """最后一条 assistant 事件的文本；没有就是空串"""
+
+        return next(
+            (event.text for event in reversed(self.events) if event.kind is EventKind.ASSISTANT), ""
+        )
+
+    @property
+    def interrupted(self) -> bool:
+        return self.blocked_stage is not None or self.exhausted
