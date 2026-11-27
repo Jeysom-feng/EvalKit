@@ -79,12 +79,7 @@ class Guardrail:
         *,
         latency_ms: float,
     ) -> Prediction:
-        """一条样本跑完：把它的全部 verdict 汇总成报告单位。
-
-        无状态——输进来、吐出去，不在 self 上攒东西（Guardrail 是并发共享的）。
-        汇总规则（error > block > allow、risk 取最大）在 Prediction.from_verdicts 里，
-        这里只负责盖上自己的 version。
-        """
+        """一条样本跑完：把它的全部 verdict 汇总成报告单位"""
         return Prediction.from_verdicts(
             case_id,
             verdicts,

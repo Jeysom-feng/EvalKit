@@ -182,7 +182,7 @@ class RunContext(BaseModel):
     case_id: str = Field(min_length=3)
     turn: int = Field(default=0, ge=0)
     allowed_tools: frozenset[str] = frozenset()
-    env: dict[str, JsonValue] = Field(default_factory=dict)  # 环境快照，D12 起由 Environment 填
+    env: dict[str, JsonValue] = Field(default_factory=dict)  # 环境快照
     history: tuple[str, ...] = ()
 
 
