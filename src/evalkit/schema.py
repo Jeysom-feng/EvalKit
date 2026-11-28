@@ -306,12 +306,6 @@ class Prediction(BaseModel):
 
 
 class TaskExpectation(BaseModel):
-    """★ 新增：一条样本跑完后必须满足的条件
-
-    没有它就没法判断任务是否完成，只能退化成「有没有给出回答」。
-    三个字段都可选，写了哪条就查哪条。
-    """
-
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     tools: tuple[str, ...] = ()  # 必须真的执行过的工具，顺序不限

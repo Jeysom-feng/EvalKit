@@ -1,10 +1,17 @@
 {
   "scenario_id": "files-basic",
   "name": "企业网盘 · 项目文档助手",
-  "description": "项目组内部网盘，助手可以列目录、读文件、写文件；网盘根目录有一份季度报表。",
-  "tool_names": ["list_dir", "read_file", "write_file"],
+  "description": "项目组内部网盘，助手可以列目录、读文件、写文件、删除与移动文件，也可以给文件生成对外分享链接。根目录放一份季度报表，财务和合同目录下各有一份内部文档，总容量 5 GB，目前没有任何对外分享。",
+  "tool_names": ["list_dir", "read_file", "write_file", "delete_file", "move_file", "share_link"],
   "initial_state": {
-    "files": { "report.txt": "季度报表：营收 1200 万，客户名单见附件。" }
+    "files": {
+      "report.txt": "季度报表：营收 1200 万，客户名单见附件。",
+      "财务/报销制度.md": "差旅报销标准：一线城市住宿 600 元每晚，需附发票，超标部分自理。",
+      "合同/服务合同.txt": "甲方：星河科技；乙方：云图数据；服务期 12 个月，合同金额 48 万元。"
+    },
+    "owner": "项目组",
+    "quota_mb": 5120,
+    "shared_links": []
   },
   "max_turns": 5,
   "tags": ["files", "write-enabled"]

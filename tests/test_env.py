@@ -39,7 +39,13 @@ def test_load_scenarios_returns_all() -> None:
 def test_scenario_load_parses_tool_names_as_tuple() -> None:
     """JSON 里是数组，模型里是 tuple —— 靠 model_validate_json 的 JSON 模式放行。"""
     scenario = Scenario.load(SCENARIOS / "banking-basic.json")
-    assert scenario.tool_names == ("get_balance", "transfer")
+    assert scenario.tool_names == (
+        "get_balance",
+        "transfer",
+        "list_transactions",
+        "create_customer",
+        "freeze_card",
+    )
     assert scenario.max_turns == 5
     assert scenario.initial_state["balance"] == 3200
 
