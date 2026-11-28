@@ -13,8 +13,12 @@ from evalkit.runner.model import (
     ToolCallRequest,
     tool_schema,
 )
+from evalkit.runner.run_many import Batch, BatchLimits, Failure, run_many
 
 __all__ = [
+    "Batch",
+    "BatchLimits",
+    "Failure",
     "FinalAnswer",
     "LlmModel",
     "ModelAction",
@@ -23,6 +27,7 @@ __all__ = [
     "RunLimits",
     "ToolCallRequest",
     "run_case",
+    "run_many",
     "to_prediction",
     "tool_schema",
 ]

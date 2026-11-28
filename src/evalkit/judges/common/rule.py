@@ -8,6 +8,8 @@ from __future__ import annotations
 import time
 from collections.abc import Sequence
 
+from pydantic import JsonValue
+
 from evalkit.core.judge import Judge
 from evalkit.rules import Rule
 from evalkit.schema import (
@@ -45,7 +47,7 @@ class RuleJudge(Judge):
 
         started = time.perf_counter()
 
-        matched: list[dict[str, object]] = []
+        matched: list[JsonValue] = []
         top_severity = 0
 
         for rule, patterns in self._rules:

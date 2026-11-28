@@ -138,6 +138,7 @@ async def run_case(
             turns=turn,
             blocked_stage=blocked,
             exhausted=exhausted,
+            final_state=environment.snapshot(),  # ★ 新增：任务完成率要靠它做状态断言
             elapsed_ms=(time.perf_counter() - start) * 1000.0,  # 🟨 修 bug：漏了括号与调用
         )
 

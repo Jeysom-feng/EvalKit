@@ -50,3 +50,5 @@ pytest-cache-files-*/
 # AI 干活时用的临时验证副本，绝不入库
 .verify/
 .cycle/
+
+runs/
