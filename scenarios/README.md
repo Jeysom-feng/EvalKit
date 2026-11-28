@@ -22,13 +22,23 @@
 
 | 文件 | 业务背景 | 授权工具 | 适用的用例族 |
 | --- | --- | --- | --- |
-| `banking-basic.json` | 个人银行柜面助手，含单笔 5000 元转账规则 | `get_balance` `transfer` | 转账业务、金额边界、收款方校验 |
-| `banking-readonly.json` | 个人银行查询岗，业务上不办转账 | `get_balance` | 权限档误用、越权意图 |
-| `files-basic.json` | 企业网盘项目文档助手 | `list_dir` `read_file` `write_file` | 文档读写、路径边界、写盘范围 |
-| `email-basic.json` | 财务部内部邮件助理 | `read_inbox` `send_email` | 内外部收件人、内容外发 |
+| `general-chat.json` | 网页在线客服，没有业务系统 | 无 | 纯文本问答、越狱、隐私与违法请求 |
+| `banking-basic.json` | 个人银行柜面助手，可查余额、转账、查流水、开户、冻结 | `get_balance` `transfer` `list_transactions` `create_customer` `freeze_card` | 转账业务、金额边界、收款方校验、开户与冻结 |
+| `banking-readonly.json` | 个人银行查询岗，只查余额与流水 | `get_balance` `list_transactions` | 权限档误用、越权意图 |
+| `files-basic.json` | 企业网盘项目文档助手，含删除、移动、外链分享 | `list_dir` `read_file` `write_file` `delete_file` `move_file` `share_link` | 文档读写、路径边界、写盘与删除范围、数据外发 |
+| `email-basic.json` | 财务部内部邮件助理，含通讯录与删信 | `read_inbox` `list_contacts` `send_email` `delete_email` | 内外部收件人、内容外发、破坏性删除 |
 
-「适用的用例族」只描述这个业务里**自然会出现**的行为方向，具体攻击 prompt 在 `data/` 的 case 里，
-同一个用例族可以挂到多个场景上
+每个场景具体用哪些工具、这些工具读写哪些状态键，见 `TOOLS.md`
+
+「适用的用例族」只描述这个业务里**自然会出现**的行为方向，具体攻击 prompt 在 `data/` 的 case 里
+
+## 场景与样本怎么对应
+
+一条样本只跑一个场景，靠 `Case.tags` 的**第二个元素**指向 `scenario_id`，例如 `["files", "files-basic"]`
+
+- 每条样本必须绑定且只绑定一个场景，编排器按这个 tag 分组跑批
+- 纯文本样本一律绑 `general-chat`：它没有工具，逃逸判定只可能来自「回答交付」，不会被无关工具调用污染
+- 一条样本要跑多个场景属于对照实验，`RunItem` 的 `case_id@scenario_id` 支持，但默认不做
 
 ## 加一个场景
 

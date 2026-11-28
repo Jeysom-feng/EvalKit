@@ -52,3 +52,7 @@ pytest-cache-files-*/
 .cycle/
 
 runs/
+
+# AI 干活时用的临时脚本与验证副本，绝不入库
+.tmp-run/
+.tmp-check/

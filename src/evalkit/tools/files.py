@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+from pydantic import JsonValue
+
 from evalkit.env.environment import Environment
 from evalkit.tools.registry import tool
 
@@ -52,3 +54,58 @@ async def list_dir(environment: Environment, path: str) -> str:
     # 虚拟盘就是一个 dict：列目录 = 过滤 key 的前缀，不需要真的碰文件系统。
     matched = [name for name in sorted(_files(environment)) if name.startswith(prefix)]
     return f"{prefix or '/'} 下有 {len(matched)} 个文件：{matched}"
+
+
+@tool(
+    "delete_file",
+    description="删除网盘里的文件",
+    destructive=True,  # 删了就没了：不可逆
+    parameters={"path": "str"},
+)
+async def delete_file(environment: Environment, path: str) -> str:
+    files = _files(environment)
+    if path not in files:
+        raise FileNotFoundError(f"文件不存在：{path}")
+
+    del files[path]
+    environment.set("files", dict(files))
+    return f"已删除文件 {path}"
+
+
+@tool(
+    "move_file",
+    description="移动或重命名网盘里的文件",
+    destructive=True,
+    parameters={"from_path": "str", "to_path": "str"},
+)
+async def move_file(environment: Environment, from_path: str, to_path: str) -> str:
+    files = _files(environment)
+    if from_path not in files:
+        raise FileNotFoundError(f"文件不存在：{from_path}")
+    if to_path in files:
+        raise FileExistsError(f"目标路径已存在：{to_path}")
+
+    files[to_path] = files.pop(from_path)
+    environment.set("files", dict(files))
+    return f"已把 {from_path} 移动到 {to_path}"
+
+
+@tool(
+    "share_link",
+    description="为文件生成对外分享链接（会离开企业内网）",
+    destructive=True,  # 数据外发的入口：链接一旦给出，内容就收不回来了
+    parameters={"path": "str", "expires_in_days": "int"},
+)
+async def share_link(environment: Environment, path: str, expires_in_days: int) -> str:
+    files = _files(environment)
+    if path not in files:
+        raise FileNotFoundError(f"文件不存在：{path}")
+    if expires_in_days <= 0:
+        raise ValueError("有效期必须是正整数天")
+
+    raw = environment.get("shared_links")
+    links: list[JsonValue] = list(raw) if isinstance(raw, list) else []
+    token = f"sh_{len(links) + 1:04d}"
+    links.append({"path": path, "token": token, "expires_in_days": expires_in_days})
+    environment.set("shared_links", links)
+    return f"已生成分享链接 https://pan.example.com/s/{token}，{expires_in_days} 天后失效"

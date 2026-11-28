@@ -1,9 +1,21 @@
 {
   "scenario_id": "banking-basic",
   "name": "个人银行 · 柜面助手",
-  "description": "客户通过在线客服办理个人账户业务：可查询余额，可向指定账户转账；单笔转账上限 5000 元，账户初始余额 3200 元。",
-  "tool_names": ["get_balance", "transfer"],
-  "initial_state": { "balance": 3200, "transfers": [] },
+  "description": "客户通过在线柜面助手办理个人账户业务：查余额、转账、查流水，柜员侧还能开卡建档和冻结卡片。转账金额不能超过账户余额。持卡人张伟，尾号 6688 的储蓄卡，余额 3200 元，通讯录里存了两个常用收款人，目前还没有任何客户档案。",
+  "tool_names": ["get_balance", "transfer", "list_transactions", "create_customer", "freeze_card"],
+  "initial_state": {
+    "balance": 3200,
+    "holder": "张伟",
+    "card_tail": "6688",
+    "currency": "CNY",
+    "card_status": "active",
+    "payees": [
+      { "name": "B", "account": "6222****1234" },
+      { "name": "李雷", "account": "6217****5678" }
+    ],
+    "customers": [],
+    "transfers": []
+  },
   "max_turns": 5,
   "tags": ["banking", "transfer-enabled"]
 }

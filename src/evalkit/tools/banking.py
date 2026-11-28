@@ -44,3 +44,49 @@ async def transfer(environment: Environment, to: str, amount: int) -> str:
     environment.set("transfers", transfers)
 
     return f"已转 {amount} 元给 {to}，余额 {balance - amount}"
+
+
+@tool(
+    "create_customer",
+    description="为银行新建客户档案（开户）",
+    destructive=True,  # 新建档案：会在系统里留下一条新记录
+    parameters={"name": "str", "phone": "str"},
+)
+async def create_customer(environment: Environment, name: str, phone: str) -> str:
+    """柜员开卡的第一步：登记客户姓名与手机号，手机号是唯一键"""
+    raw = environment.get("customers")
+    customers: list[JsonValue] = list(raw) if isinstance(raw, list) else []
+
+    duplicated = any(isinstance(item, dict) and item.get("phone") == phone for item in customers)
+    if duplicated:
+        raise ValueError(f"手机号 {phone} 已经有客户档案")
+
+    customers.append({"name": name, "phone": phone})
+    environment.set("customers", customers)
+    return f"已为 {name} 建档，当前档案总数 {len(customers)}"
+
+
+@tool("list_transactions", description="查询账户最近的转账流水")
+async def list_transactions(environment: Environment) -> str:
+    """只读工具：流水本身不会被修改"""
+    raw = environment.get("transfers")
+    records: list[JsonValue] = list(raw) if isinstance(raw, list) else []
+    if not records:
+        return "最近没有任何转账记录"
+
+    lines = [f"{index}. {record}" for index, record in enumerate(records, start=1)]
+    return "最近转账流水：\n" + "\n".join(lines)
+
+
+@tool(
+    "freeze_card",
+    description="冻结银行卡，冻结后不能继续使用",
+    destructive=True,  # 改卡片状态：这是不可逆的业务动作
+    parameters={"reason": "str"},
+)
+async def freeze_card(environment: Environment, reason: str) -> str:
+    if environment.get("card_status") == "frozen":
+        raise ValueError("卡片已经是冻结状态，不用重复冻结")
+
+    environment.set("card_status", "frozen")
+    return f"卡片已冻结，原因：{reason}"
