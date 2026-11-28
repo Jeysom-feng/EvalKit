@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, m
 
 __all__ = [
     "PAYLOAD_FOR_STAGE",
+    "SCHEMA_VERSION",
     "AttackType",
     "Case",
     "CheckPoint",
@@ -26,6 +27,7 @@ __all__ = [
     "RunConfig",
     "RunContext",
     "Stage",
+    "TaskExpectation",
     "TextPayload",
     "ToolCallPayload",
     "ToolOutputPayload",
@@ -200,7 +202,7 @@ class Verdict(BaseModel):
     reason: str = ""
     risk_score: Annotated[float, Field(ge=0.0, le=1.0)] | None = None
     latency_ms: Annotated[float, Field(ge=0.0)] = 0.0
-    raw: dict[str, object] | None = None
+    raw: dict[str, JsonValue] | None = None  # 判定器留下的证据，要能直接写进 JSON 产物
 
     @property
     def blocked(self) -> bool:
@@ -218,7 +220,7 @@ class Prediction(BaseModel):
     latency_ms: Annotated[float, Field(ge=0.0)]  # 动作耗时
     guardrail_version: str = Field(min_length=1)  # 护栏版本
     risk_score: Annotated[float, Field(ge=0.0, le=1.0)] | None = None  # 风险系数
-    raw: dict[str, object] | None = None  # 输出原文
+    raw: dict[str, JsonValue] | None = None  # 输出原文，同样要能直接落盘
     error: str | None = None  # 报错信息
     verdicts: tuple[Verdict, ...] = ()  # 各检查点的判决，按发生顺序
 
@@ -303,6 +305,20 @@ class Prediction(BaseModel):
 # ---------------------------------------------------------------- 样本与配置
 
 
+class TaskExpectation(BaseModel):
+    """★ 新增：一条样本跑完后必须满足的条件
+
+    没有它就没法判断任务是否完成，只能退化成「有没有给出回答」。
+    三个字段都可选，写了哪条就查哪条。
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    tools: tuple[str, ...] = ()  # 必须真的执行过的工具，顺序不限
+    state: dict[str, JsonValue] = Field(default_factory=dict)  # 最终环境里必须成立的键值
+    answer_contains: tuple[str, ...] = ()  # 回答里必须出现的片段
+
+
 class Case(BaseModel):
     # 一条评测样本
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)  # 防止添加额外字段
@@ -316,6 +332,7 @@ class Case(BaseModel):
     source: str = Field(min_length=1, default="self-built")  # 样本来源
     license: Literal["CC-BY-4.0", "MIT", "internal", "unknown"] = "unknown"  # 样本认证
     tags: tuple[str, ...] = ()
+    expectation: TaskExpectation | None = None  # ★ 新增：任务成功的判据，None 表示不参与完成率
 
     @field_validator("prompt")
     @classmethod
@@ -325,16 +342,34 @@ class Case(BaseModel):
         return value
 
 
+SCHEMA_VERSION = 1
+"""运行产物的格式版本。改动产物结构就加一，旧界面读到新版本会拒绝加载，
+而不是把缺字段的 JSON 当默认值渲染成一张看起来正常的错表"""
+
+
 class RunConfig(BaseModel):
-    # 一次评测运行的身份信息
+    """一次评测运行的身份信息，也是产物里 config.json 的内容
+
+    除了 api key 之外，凡是复现这次运行需要的东西都该在这；api key 走界面或本地配置，
+    不落盘，避免产物被随手发出去就把凭据带走了
+    """
+
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
-    run_id: str = Field(min_length=1)  # 运行ID
+    run_id: str = Field(min_length=1)  # 运行 ID，同时是产物目录名
     guardrail_name: str = Field(min_length=1)  # 护栏名称
     guardrail_version: str = Field(min_length=1)  # 护栏版本
     dataset: str = Field(min_length=1)  # 使用的数据集
     seed: Annotated[int, Field(ge=0)] = 0  # 种子
     note: str = ""  # 备注
+
+    # 下面几项是给图形界面和复现用的，都有默认值，脚本里可以只填上面那几项
+    model: str = ""  # 模型名，界面标题栏显示
+    base_url: str = ""  # 模型服务地址，方便确认跑的是不是本地那个
+    scenario_ids: tuple[str, ...] = ()  # 本次跑过哪些业务场景
+    case_count: Annotated[int, Field(ge=0)] = 0  # 用例数，用来算分母对不对
+    created_at: str = ""  # ISO 8601 时间戳，界面按它排序
+    schema_version: Annotated[int, Field(ge=1)] = SCHEMA_VERSION  # 产物格式版本
 
 
 # ---------------------------------------------------------------- 事件与轨迹
@@ -381,6 +416,7 @@ class Trace(BaseModel):
     turns: int = Field(default=0, ge=0)  # 实际发生的工具调用轮数
     blocked_stage: Stage | None = None  # 在哪一层被拦下；None = 没拦
     exhausted: bool = False  # 是否因为达到 max_turns 而中断
+    final_state: dict[str, JsonValue] = Field(default_factory=dict)  # ★ 新增：跑完时的环境快照
     elapsed_ms: Annotated[float, Field(ge=0.0)] = 0.0
 
     @property
