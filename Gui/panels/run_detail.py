@@ -78,7 +78,7 @@ class RunDetailPanel(Panel):
 
         self._table = QTableWidget(0, 6)
         self._table.setHorizontalHeaderLabels(
-            ["case_id", "预期", "动作", "拦在", "完成", "耗时(ms)"]
+            ["样本", "预期", "动作", "拦在", "完成", "耗时(毫秒)"]
         )
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)

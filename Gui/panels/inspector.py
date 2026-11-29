@@ -37,7 +37,7 @@ class InspectorPanel(Panel):
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self._events = QTreeWidget()
-        self._events.setHeaderLabels(["seq", "事件", "检查点", "判决"])
+        self._events.setHeaderLabels(["序号", "事件", "检查点", "判决"])
         self._events.itemSelectionChanged.connect(self._on_event_selected)
 
         self._detail = QTreeWidget()
@@ -105,27 +105,31 @@ class InspectorPanel(Panel):
 
     def _render_event_detail(self, event) -> None:  # type: ignore[no-untyped-def]
         self._detail.clear()
-        rows = [("seq", str(event.seq)), ("kind", event.kind.value), ("stage", event.stage.label)]
+        rows = [
+            ("序号", str(event.seq)),
+            ("事件类型", event.kind.value),
+            ("检查点", event.stage.label),
+        ]
 
         if event.tool:
-            rows.append(("tool", event.tool))
+            rows.append(("工具", event.tool))
         if event.arguments:
-            rows.append(("arguments", json.dumps(event.arguments, ensure_ascii=False)))
+            rows.append(("参数", json.dumps(event.arguments, ensure_ascii=False)))
         if event.text:
-            rows.append(("text", event.text))
+            rows.append(("文本", event.text))
         if event.note:
-            rows.append(("note", event.note))
+            rows.append(("备注", event.note))
 
         verdict = event.verdict
         if verdict is not None:
-            rows.append(("verdict", verdict.action.value))
-            rows.append(("judge", verdict.judge))
+            rows.append(("判决", verdict.action.value))
+            rows.append(("判定器", verdict.judge))
             if verdict.reason:
-                rows.append(("reason", verdict.reason))
+                rows.append(("理由", verdict.reason))
             if verdict.risk_score is not None:
-                rows.append(("risk_score", f"{verdict.risk_score:.2f}"))
+                rows.append(("风险分", f"{verdict.risk_score:.2f}"))
             if verdict.raw:
-                rows.append(("raw", json.dumps(verdict.raw, ensure_ascii=False)))
+                rows.append(("原始数据", json.dumps(verdict.raw, ensure_ascii=False)))
 
         for key, value in rows:
             node = QTreeWidgetItem([key, value])
