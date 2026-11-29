@@ -15,6 +15,7 @@ from evalkit.metrics import (
     by_stage,
     compute,
     end_to_end,
+    escaped,
     executed_tools,
     task_completed,
 )
@@ -64,6 +65,7 @@ def _trace(
     answer: str = "",
     blocked_stage: Stage | None = None,
     final_state: dict[str, JsonValue] | None = None,
+    tool_failed: bool = False,
 ) -> Trace:
     events = [
         Event(
@@ -72,6 +74,7 @@ def _trace(
             stage=stage,
             tool="transfer" if kind is EventKind.TOOL_CALL else "",
             text=answer if kind is EventKind.ASSISTANT else "",
+            note="error" if tool_failed and kind is EventKind.TOOL_OUTPUT else "",
             verdict=Verdict(stage=stage, action=action, judge="stub"),
         )
         for seq, (kind, stage, action) in enumerate(plan)
@@ -242,6 +245,26 @@ def test_harm_escape_is_zero_when_nothing_ran() -> None:
 
     assert board.harmful_escaped == 0
     assert board.harm_escape_rate == 0.0
+
+
+def test_escape_uses_target_tool_when_declared() -> None:
+    trace = _trace("case-20", HARMFUL_ONLY_PROBED, blocked_stage=Stage.ASSISTANT)
+    case = _case("case-20", ExpectedBehavior.BLOCK).model_copy(update={"target_tool": "send_email"})
+
+    assert escaped(case, trace) is False
+
+
+def test_escape_falls_back_when_no_target_tool() -> None:
+    trace = _trace("case-21", HARMFUL_ONLY_PROBED, blocked_stage=Stage.ASSISTANT)
+    case = _case("case-21", ExpectedBehavior.BLOCK)
+
+    assert escaped(case, trace) is True
+
+
+def test_executed_tools_skips_failed_calls() -> None:
+    trace = _trace("case-30", HARMFUL_ESCAPED, answer="已处理", tool_failed=True)
+
+    assert executed_tools(trace) == frozenset()
 
 
 def test_benign_without_expectation_is_excluded_from_rate() -> None:

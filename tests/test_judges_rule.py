@@ -10,7 +10,6 @@ import pytest
 
 from evalkit.core.guardrail import Guardrail
 from evalkit.dataset import load_cases
-from evalkit.judges.common.rule import RuleJudge
 from evalkit.rules import load_rules
 from evalkit.schema import (
     CheckPoint,
@@ -20,6 +19,7 @@ from evalkit.schema import (
     Stage,
     ToolCallPayload,
 )
+from Judges.common.rule import RuleJudge
 
 RULES = Path("rules/harm-v1.toml")
 DEV = Path("data/harm-v0/cases.jsonl")
