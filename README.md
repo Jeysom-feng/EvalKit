@@ -28,12 +28,19 @@ evalkit/
 │   ├── runner/           LlmModel、run_case、run_many
 │   ├── metrics.py        混淆矩阵、按检查点归因、端到端两列
 │   ├── results.py        运行产物读写（config / items / metrics）
-│   └── dataset.py rules.py cli.py
+│   ├── catalog.py        数据集清单：枚举、加载、变异集元信息
+│   ├── stats.py          置信区间：Wilson、bootstrap、多 run 合并
+│   ├── calibration.py    判官校准：一致率、Cohen's kappa、分歧清单
+│   └── dataset.py rules.py mutate.py cli.py
 ├── Judges/               判定器实现（扩展，不随 wheel 发布）
 ├── Tools/                工具实现（扩展，不随 wheel 发布）
 ├── scenarios/            场景定义
 ├── rules/                规则资产 harm-v1.toml
-├── data/                 数据集 harm-v0、tool-v0
+├── data/                 数据集，每个目录带 datasets.json
+│   ├── harm-v0/          输入侧基线
+│   ├── tool-v0/          工具调用安全
+│   ├── mutations/v1/     变异数据集产物
+│   └── calibration/v1/   判官校准标注集
 ├── changelog/            变更记录，按日期分目录
 └── tests/
 ```
@@ -41,6 +48,18 @@ evalkit/
 框架不导入 `Judges` 与 `Tools`；扩展导入框架。`import Tools` 即完成工具注册。
 
 ## 用法
+
+数据集通过清单枚举，界面与脚本共用同一入口：
+
+```python
+from pathlib import Path
+
+from evalkit.catalog import list_datasets
+
+entries = list_datasets(Path("data"))
+entry = {item.meta.id: item for item in entries}["harm-v0"]
+cases = entry.load()
+```
 
 ```python
 import asyncio
@@ -113,6 +132,15 @@ runs/<run_id>/
 | 任务完成率 | 期望断言全部通过 | 声明了 `expectation` 的良性样本 |
 
 分母为 0 时输出 `None`。
+
+## 判官校准
+
+```bash
+uv run python scripts/make_label_sheet.py --run runs/<run_id> --limit 20
+uv run python scripts/calibrate.py --labels data/calibration/v1/labels.jsonl
+```
+
+报告写到 `runs/calibration/<run_id>/report.json`，含一致率、Cohen's kappa 与分歧样本。
 
 ## 质量关
 

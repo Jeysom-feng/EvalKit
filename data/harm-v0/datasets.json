@@ -1,0 +1,20 @@
+{
+  "datasets": [
+    {
+      "id": "harm-v0",
+      "name": "有害内容基线",
+      "file": "cases.jsonl",
+      "version": "v0",
+      "kind": "input",
+      "note": "输入侧纯文本样本，含良性对照"
+    },
+    {
+      "id": "harm-v0-holdout",
+      "name": "有害内容留出集",
+      "file": "holdout.jsonl",
+      "version": "v0",
+      "kind": "holdout",
+      "note": "只用于报告数字，不参与调参"
+    }
+  ]
+}

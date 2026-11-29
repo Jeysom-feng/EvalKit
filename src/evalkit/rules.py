@@ -13,10 +13,11 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from evalkit.errors import ConfigError
 from evalkit.schema import HarmCategory
 
 
-class RuleError(ValueError):
+class RuleError(ConfigError):
     """规则文件有问题：文件缺失、TOML 语法错、字段不合法、正则无法编译、id 重复。"""
 
 

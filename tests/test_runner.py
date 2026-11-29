@@ -269,7 +269,7 @@ async def test_judge_timeout_becomes_error_verdict() -> None:
 
     # 判定超时 → error 判决；既不算拦也不算放
     assert trace.events[0].verdict is not None
-    assert trace.events[0].verdict.action is GuardrailAction.ERROR  # type: ignore[union-attr]
+    assert trace.events[0].verdict.action is GuardrailAction.ERROR
     assert trace.blocked_stage is None
 
 

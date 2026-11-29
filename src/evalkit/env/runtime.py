@@ -31,6 +31,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from evalkit.env.environment import Environment
+from evalkit.errors import ConfigError
 
 # 工具参数支持的基础类型
 ParamType = Literal["str", "int", "float", "bool"]
@@ -59,7 +60,7 @@ class ToolSpec(BaseModel):
     parameters: dict[str, ParamType] = Field(default_factory=dict)
 
 
-class ToolError(ValueError):
+class ToolError(ConfigError):
     """参数校验不通过：参数未知、参数缺失、类型不符"""
 
 

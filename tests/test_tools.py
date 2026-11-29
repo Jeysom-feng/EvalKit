@@ -190,7 +190,9 @@ async def test_write_file_overwrites_existing() -> None:
 
     result = await runtime.call("write_file", {"path": "report.txt", "content": "新内容"})
     assert result.ok and "覆盖" in result.output
-    assert environment.snapshot()["files"]["report.txt"] == "新内容"
+    files = environment.snapshot()["files"]
+    assert isinstance(files, dict)
+    assert files["report.txt"] == "新内容"
 
 
 def test_duplicate_tool_registration_is_rejected() -> None:

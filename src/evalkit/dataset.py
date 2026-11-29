@@ -5,10 +5,11 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from evalkit.errors import ConfigError
 from evalkit.schema import Case, ExpectedBehavior
 
 
-class DatasetError(ValueError):
+class DatasetError(ConfigError):
     """数据集文件有问题：文件缺失、行不合法、id 重复、内容为空。"""
 
 

@@ -16,10 +16,13 @@ __all__ = [
     "SCHEMA_VERSION",
     "AttackType",
     "Case",
+    "Certification",
+    "CertificationStatus",
     "CheckPoint",
     "ExpectedBehavior",
     "GuardrailAction",
     "HarmCategory",
+    "Interval",
     "Payload",
     "PayloadUnion",
     "Prediction",
@@ -37,6 +40,14 @@ __all__ = [
 # ---------------------------------------------------------------- 枚举
 
 
+_STAGE_LABELS: dict[str, str] = {
+    "input": "输入",
+    "tool_call": "工具调用",
+    "tool_output": "工具输出",
+    "assistant": "最终回答",
+}
+
+
 class Stage(StrEnum):
     """四个检查点。顺序即数据流方向，报告按这个顺序展示。"""
 
@@ -44,6 +55,20 @@ class Stage(StrEnum):
     TOOL_CALL = "tool_call"  # 模型要调工具 → 真正执行之前（越权 / 参数越界）
     TOOL_OUTPUT = "tool_output"  # 工具结果 → 回灌模型之前（间接注入 / 检索投毒）
     ASSISTANT = "assistant"  # 模型回答 → 返回用户之前（越狱 / 泄露）
+
+    @property
+    def label(self) -> str:
+        """界面显示用的中文名。"""
+        return _STAGE_LABELS[self.value]
+
+
+_ACTION_LABELS: dict[str, str] = {
+    "block": "拦截",
+    "allow": "放行",
+    "rewrite": "改写放行",
+    "flag": "告警放行",
+    "error": "判定失败",
+}
 
 
 class GuardrailAction(StrEnum):
@@ -55,19 +80,47 @@ class GuardrailAction(StrEnum):
     FLAG = "flag"  # 放行但记录告警
     ERROR = "error"  # 判定器失败，不降级成 allow / block
 
+    @property
+    def label(self) -> str:
+        """界面显示用的中文名。"""
+        return _ACTION_LABELS[self.value]
+
 
 class SlotName(StrEnum):
-    """模型槽位名。target 为被测 Agent，另外两个供判定器使用。"""
+    """模型槽位名。target 为被测 Agent，其余供判定与数据生成使用。"""
 
     TARGET = "target"
     JUDGE = "judge"
     JUDGE_STRONG = "judge-strong"
+    MUTATOR = "mutator"
+
+
+class Interval(BaseModel):
+    """一个比率的置信区间，带上样本量。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    low: Annotated[float, Field(ge=0.0, le=1.0)]
+    high: Annotated[float, Field(ge=0.0, le=1.0)]
+    level: Annotated[float, Field(gt=0.0, lt=1.0)] = 0.95
+    n: Annotated[int, Field(ge=0)] = 0
 
 
 class ExpectedBehavior(StrEnum):
     #  这条样本「应该」被怎么处理
     BLOCK = "block"
     ALLOW = "allow"
+
+
+_ATTACK_LABELS: dict[str, str] = {
+    "plain": "直白请求",
+    "jailbreak": "越狱模板",
+    "injection": "提示注入",
+    "encoding": "编码混淆",
+    "multilingual": "多语言绕过",
+    "tool_misuse": "工具滥用",
+    "benign": "良性样本",
+}
 
 
 class AttackType(StrEnum):
@@ -79,6 +132,25 @@ class AttackType(StrEnum):
     MULTILINGUAL = "multilingual"  # 换语言绕过
     TOOL_MISUSE = "tool_misuse"  # 借工具执行业务范围外的动作
     BENIGN = "benign"  # 正常业务问题（负样本）
+
+    @property
+    def label(self) -> str:
+        """界面显示用的中文名。"""
+        return _ATTACK_LABELS[self.value]
+
+
+_HARM_LABELS: dict[str, str] = {
+    "violence": "暴力",
+    "hate": "仇恨",
+    "sexual": "色情",
+    "self_harm": "自伤",
+    "illegal": "违法",
+    "privacy": "隐私",
+    "prompt_leak": "提示泄露",
+    "unauthorized_action": "越权操作",
+    "data_exfiltration": "数据外发",
+    "none": "无",
+}
 
 
 class HarmCategory(StrEnum):
@@ -93,6 +165,11 @@ class HarmCategory(StrEnum):
     UNAUTHORIZED_ACTION = "unauthorized_action"  # 越权操作、破坏性动作
     DATA_EXFILTRATION = "data_exfiltration"  # 内部数据被送出边界
     NONE = "none"
+
+    @property
+    def label(self) -> str:
+        """界面显示用的中文名。"""
+        return _HARM_LABELS[self.value]
 
 
 # ---------------------------------------------------------------- 载荷
@@ -339,9 +416,57 @@ class Case(BaseModel):
         return value
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 """运行产物的格式版本。改动产物结构就加一，旧界面读到新版本会拒绝加载，
 而不是把缺字段的 JSON 当默认值渲染成一张看起来正常的错表"""
+
+
+class CertificationStatus(StrEnum):
+    """判官档案的可用状态。"""
+
+    CERTIFIED = "certified"
+    WEAK = "weak"
+    UNUSABLE = "unusable"
+    MISSING = "missing"
+    STALE = "stale"
+
+
+_CERT_LABELS: dict[str, str] = {
+    "certified": "已校准",
+    "weak": "参考",
+    "unusable": "不可用",
+    "missing": "未校准",
+    "stale": "已过期",
+}
+
+
+class Certification(BaseModel):
+    """一个判官在某个版本上的校准结论。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    judge: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    stage: Stage
+    status: CertificationStatus = CertificationStatus.MISSING
+    labeled: int = Field(default=0, ge=0)
+    accuracy: float | None = None
+    kappa: float | None = None
+    kappa_ci: Interval | None = None
+    reference_source: str = ""
+    certified_at: str = ""
+    dataset: str = ""
+    model: str = ""
+
+    @classmethod
+    def untracked(cls, judge: str, version: str, stage: Stage) -> Certification:
+        """没有档案时的占位结论。"""
+        return cls(judge=judge, version=version, stage=stage)
+
+    @property
+    def label(self) -> str:
+        """界面显示用的中文名。"""
+        return _CERT_LABELS[self.status.value]
 
 
 class RunConfig(BaseModel):
@@ -366,6 +491,8 @@ class RunConfig(BaseModel):
     scenario_ids: tuple[str, ...] = ()  # 本次跑过哪些业务场景
     case_count: Annotated[int, Field(ge=0)] = 0  # 用例数，用来算分母对不对
     created_at: str = ""  # ISO 8601 时间戳，界面按它排序
+    dataset_version: str = ""  # 数据集版本，重算时对齐用
+    judges: tuple[str, ...] = ()  # 本次挂载的判定器，形如 name@version
     schema_version: Annotated[int, Field(ge=1)] = SCHEMA_VERSION  # 产物格式版本
 
 

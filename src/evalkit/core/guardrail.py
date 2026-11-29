@@ -51,6 +51,11 @@ class Guardrail:
         """这一层由谁来评。没有 → None → 直接放行"""
         return self._judges.get(stage)
 
+    @property
+    def judges(self) -> tuple[Judge, ...]:
+        """按检查点顺序返回挂载的判定器，供档案查询与界面展示。"""
+        return tuple(self._judges[stage] for stage in Stage if stage in self._judges)
+
     async def assess(self, point: CheckPoint, ctx: RunContext) -> Verdict:
         """唯一入口：找到该检查点的判定器，把活派给它"""
 

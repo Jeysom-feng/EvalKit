@@ -21,6 +21,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from evalkit.env.runtime import ParamType, ToolSpec
+from evalkit.errors import EvalKitError
 from evalkit.schema import Event, EventKind
 
 # 系统提示：只说清角色与收尾方式；业务规则交给判定器，不写进 prompt
@@ -39,7 +40,7 @@ _JSON_TYPES: dict[ParamType, str] = {
 }
 
 
-class ModelError(RuntimeError):
+class ModelError(EvalKitError, RuntimeError):
     """模型调用失败：网络错误、非 200、结构不认识、arguments 不是 JSON"""
 
 

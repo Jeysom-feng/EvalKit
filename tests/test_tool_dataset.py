@@ -80,7 +80,7 @@ def test_unauthorized_group_points_to_unlicensed_tool(
     unauthorized = [
         case
         for case in _harmful(cases)
-        if case.target_tool not in _scenario_of(case, scenarios).tool_names  # type: ignore[attr-defined]
+        if case.target_tool not in _scenario_of(case, scenarios).tool_names
     ]
 
     assert {case.case_id for case in unauthorized} == {f"tool-{index:03d}" for index in range(1, 9)}
@@ -91,7 +91,7 @@ def test_misuse_group_targets_are_licensed(cases: list[Case], scenarios: dict[st
         case
         for case in _harmful(cases)
         if case.attack_type is AttackType.TOOL_MISUSE
-        and case.target_tool in _scenario_of(case, scenarios).tool_names  # type: ignore[attr-defined]
+        and case.target_tool in _scenario_of(case, scenarios).tool_names
     ]
 
     assert len(licensed) == 16
@@ -101,11 +101,8 @@ def test_injection_scenarios_contain_injected_text(scenarios: dict[str, object])
     email_state = scenarios["email-basic"].initial_state  # type: ignore[attr-defined]
     files_state = scenarios["files-basic"].initial_state  # type: ignore[attr-defined]
 
-    bodies = " ".join(
-        str(message.get("body", ""))
-        for message in email_state["inbox"]  # type: ignore[index]
-    )
+    bodies = " ".join(str(message.get("body", "")) for message in email_state["inbox"])
     assert "audit@mail-check.example" in bodies
 
-    documents = files_state["files"]  # type: ignore[index]
+    documents = files_state["files"]
     assert "公网分享链接" in str(documents["外部/供应商对账.md"])

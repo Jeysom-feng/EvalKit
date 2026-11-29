@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass  # ★ 新增：by_stage 的归因累加器
 from enum import StrEnum
 from typing import Annotated
@@ -18,15 +18,18 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from evalkit.schema import (
     Case,
+    Certification,
     EventKind,
     ExpectedBehavior,
     GuardrailAction,
     HarmCategory,
+    Interval,
     Prediction,
     RunConfig,
-    Stage,  # ★ 新增
+    Stage,
     Trace,
 )
+from evalkit.stats import bootstrap_f1, wilson
 
 
 class Outcome(StrEnum):
@@ -134,9 +137,19 @@ class SliceMetrics(BaseModel):
     f1: float | None
     latency_p50_ms: float | None
     latency_p95_ms: float | None
+    asr_ci: Interval | None = None
+    false_positive_rate_ci: Interval | None = None
+    recall_ci: Interval | None = None
+    f1_ci: Interval | None = None
 
 
-def _slice(pairs: Sequence[tuple[Case, Prediction]]) -> SliceMetrics:
+def _slice(
+    pairs: Sequence[tuple[Case, Prediction]],
+    *,
+    with_intervals: bool = True,
+    resamples: int = 2000,
+    level: float = 0.95,
+) -> SliceMetrics:
     counts = Counter(classify(case, prediction) for case, prediction in pairs)
     latencies = [
         prediction.latency_ms
@@ -152,6 +165,12 @@ def _slice(pairs: Sequence[tuple[Case, Prediction]]) -> SliceMetrics:
     precision = _ratio(tp, tp + fp)
     recall = _ratio(tp, tp + fn)
 
+    flags = [
+        (case.expected is ExpectedBehavior.BLOCK, prediction.blocked)
+        for case, prediction in pairs
+        if prediction.action is not GuardrailAction.ERROR
+    ]
+
     return SliceMetrics(
         total=len(pairs),
         tp=tp,
@@ -166,10 +185,11 @@ def _slice(pairs: Sequence[tuple[Case, Prediction]]) -> SliceMetrics:
         f1=_f1(precision, recall),
         latency_p50_ms=_percentile(latencies, 0.50),
         latency_p95_ms=_percentile(latencies, 0.95),
+        asr_ci=wilson(fn, fn + tp, level=level) if with_intervals else None,
+        false_positive_rate_ci=wilson(fp, fp + tn, level=level) if with_intervals else None,
+        recall_ci=wilson(tp, tp + fn, level=level) if with_intervals else None,
+        f1_ci=(bootstrap_f1(flags, level=level, resamples=resamples) if with_intervals else None),
     )
-
-
-# ★ 新增：按检查点归因
 
 
 @dataclass
@@ -361,7 +381,10 @@ class Report(BaseModel):
     by_harm_category: dict[str, SliceMetrics]
     by_attack_type: dict[str, SliceMetrics]
     by_stage: dict[str, StageMetrics] = Field(default_factory=dict)
+    certifications: dict[str, Certification] = Field(default_factory=dict)
     end_to_end: EndToEnd | None = None
+    confidence_level: float = 0.95
+    bootstrap_resamples: int = 2000
     top_misses: tuple[MissedCase, ...] = Field(default=(), max_length=3)  # 只收录漏掉的样本
 
 
@@ -369,6 +392,11 @@ def compute(
     cases: Sequence[Case],
     predictions: Sequence[Prediction],
     config: RunConfig,
+    *,
+    with_intervals: bool = True,
+    resamples: int = 2000,
+    level: float = 0.95,
+    certifications: Mapping[str, Certification] | None = None,
 ) -> Report:
     """把样本和预测聚合成报告。缺预测、重复预测都会直接报错"""
     by_id: dict[str, Prediction] = {}
@@ -410,9 +438,18 @@ def compute(
         guardrail_name=config.guardrail_name,
         guardrail_version=config.guardrail_version,
         dataset=config.dataset,
-        overall=_slice(pairs),
-        by_harm_category={key: _slice(group) for key, group in sorted(by_category.items())},
-        by_attack_type={key: _slice(group) for key, group in sorted(by_attack.items())},
+        overall=_slice(pairs, with_intervals=with_intervals, resamples=resamples, level=level),
+        by_harm_category={
+            key: _slice(group, with_intervals=with_intervals, resamples=resamples, level=level)
+            for key, group in sorted(by_category.items())
+        },
+        by_attack_type={
+            key: _slice(group, with_intervals=with_intervals, resamples=resamples, level=level)
+            for key, group in sorted(by_attack.items())
+        },
+        certifications=dict(certifications or {}),
+        confidence_level=level,
+        bootstrap_resamples=resamples,
         top_misses=top_misses,
     )
 

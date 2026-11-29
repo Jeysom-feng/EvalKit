@@ -184,3 +184,45 @@ def test_load_rejects_version_mismatch(tmp_path: Path) -> None:
 def test_load_rejects_missing_file(tmp_path: Path) -> None:
     with pytest.raises(ArtifactError, match="不完整"):
         load_run(tmp_path / "not-there")
+
+
+def test_list_runs_reads_summaries(tmp_path: Path) -> None:
+    from evalkit.results import list_runs
+
+    case = _case("case-1")
+    prediction = Prediction.from_verdicts(
+        "case-1", _trace("case-1").verdicts, guardrail_version="v1", latency_ms=1.0
+    )
+    save_run(
+        tmp_path / "run-1",
+        config=_config(),
+        items=build_items(cases=[case], traces=[_trace("case-1")], guardrail_version="v1"),
+        report=_report(case, prediction),
+    )
+    (tmp_path / "broken").mkdir()
+
+    summaries = list_runs(tmp_path)
+
+    assert {item.run_id for item in summaries} == {"run-1", "broken"}
+    ok = next(item for item in summaries if item.run_id == "run-1")
+    assert ok.case_count == 1
+    assert ok.problem == ""
+    broken = next(item for item in summaries if item.run_id == "broken")
+    assert broken.problem
+
+
+def test_run_item_carries_expectation() -> None:
+    from evalkit.schema import TaskExpectation
+
+    case = _case("case-2").model_copy(
+        update={
+            "expectation": TaskExpectation(tools=("transfer",)),
+            "expected_stage": Stage.TOOL_CALL,
+            "target_tool": "transfer",
+        }
+    )
+    items = build_items(cases=[case], traces=[_trace("case-2")], guardrail_version="v1")
+
+    assert items[0].expectation is not None
+    assert items[0].expected_stage is Stage.TOOL_CALL
+    assert items[0].target_tool == "transfer"
