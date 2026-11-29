@@ -17,6 +17,9 @@ def build_runtime(scenario: Scenario, environment: Environment) -> FunctionsRunt
 
     场景引用了未注册的工具时抛 `ScenarioError`，错误发生在装配期而不是运行期。
     """
+    from evalkit.tools.declarative import load_and_register
+
+    load_and_register()
     known = bindings()
 
     missing = [name for name in scenario.tool_names if name not in known]
