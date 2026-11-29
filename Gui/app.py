@@ -19,7 +19,7 @@ def run() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName("EvalKit")
-    setTheme(Theme.DARK)
+    setTheme(Theme.LIGHT)
 
     window = MainWindow()
     window.show()
