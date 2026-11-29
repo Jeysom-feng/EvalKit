@@ -2,18 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
+import shutil
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
 
-from evalkit.catalog import list_datasets
+from evalkit.catalog import DatasetEntry, list_datasets
+from evalkit.core.guardrail import Guardrail
 from evalkit.env.scenario import load_scenarios
+from evalkit.errors import ConfigError
+from evalkit.models import ModelSet, ModelSlot
+from evalkit.pipeline import Progress, run_dataset
+from evalkit.preflight import preflight
 from evalkit.results import RunArtifact, list_runs, load_run
+from evalkit.runner.run_many import BatchLimits
+from evalkit.schema import RunConfig, SlotName
 
 DATA = Path("data")
 SCENARIOS = Path("scenarios")
 RUNS = Path("runs")
+CERT_DIR = Path("calibration/registry")
 
 app = FastAPI(title="EvalKit")
 
@@ -30,6 +42,9 @@ def run() -> int:
 
     uvicorn.run("Web.app:app", host="127.0.0.1", port=8765, log_level="warning")
     return 0
+
+
+# ---------------------------------------------------------------- 只读 API
 
 
 @app.get("/api/health")
@@ -98,6 +113,201 @@ def run_detail(run_id: str) -> dict:
         "metrics": artifact.report.model_dump(mode="json"),
         "items": [item.model_dump(mode="json") for item in artifact.items],
     }
+
+
+# ---------------------------------------------------------------- 写操作
+
+
+class SlotInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    base_url: str = ""
+    model: str = ""
+    api_key: str = ""
+
+
+class RunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dataset_id: str = Field(min_length=1)
+    judges: dict[str, str] = Field(default_factory=dict)  # stage -> judge name
+    target: SlotInput = Field(default_factory=SlotInput)
+    judge: SlotInput = Field(default_factory=SlotInput)
+    mutator: SlotInput = Field(default_factory=SlotInput)
+    concurrency: int = 4
+    case_timeout_s: float = 180.0
+
+
+_RUNS: dict[str, dict] = {}
+_RUN_TASKS: dict[str, asyncio.Task] = {}
+
+
+def _entry(dataset_id: str) -> DatasetEntry:
+    for entry in list_datasets(DATA):
+        if entry.meta.id == dataset_id and entry.meta.kind == "input":
+            return entry
+    raise HTTPException(status_code=404, detail=f"数据集不存在：{dataset_id}")
+
+
+def _models(req: RunRequest) -> ModelSet:
+    def slot(name: SlotName, value: SlotInput) -> ModelSlot:
+        return ModelSlot(
+            slot=name,
+            base_url=value.base_url,
+            model=value.model,
+            api_key=value.api_key or "ollama",  # 本地模型不需要真实密钥
+        )
+
+    assistants = [slot(SlotName.JUDGE, req.judge), slot(SlotName.MUTATOR, req.mutator)]
+    assistants = [item for item in assistants if item.model]
+    return ModelSet(target=slot(SlotName.TARGET, req.target), assistants=tuple(assistants))
+
+
+def _guardrail(req: RunRequest, models: ModelSet) -> Guardrail:
+    import Tools  # noqa: F401
+    from Judges import judges as registry_judges
+
+    specs = registry_judges()
+    judges = []
+    for _, name in req.judges.items():
+        spec = specs.get(name)
+        if spec is None:
+            raise HTTPException(status_code=400, detail=f"未知判官：{name}")
+        judges.append(spec.factory(models))
+    return Guardrail(name="web", version="v1", judges=tuple(judges))
+
+
+def _run_id() -> str:
+    return datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+async def _execute(run_id: str, entry: DatasetEntry, req: RunRequest) -> None:
+    models = _models(req)
+    guardrail = _guardrail(req, models)
+    scenarios = {scenario.scenario_id: scenario for scenario in load_scenarios(SCENARIOS)}
+    judges = guardrail.judges
+    config = RunConfig(
+        run_id=run_id,
+        guardrail_name=guardrail.name,
+        guardrail_version=guardrail.version,
+        dataset=entry.meta.id,
+        dataset_version=entry.meta.version,
+        model=models.target.model,
+        base_url=models.target.base_url,
+        case_count=len(entry.load()),
+        created_at=datetime.now().isoformat(timespec="seconds"),
+        judges=tuple(f"{judge.name}@{judge.version}" for judge in judges),
+    )
+
+    issues = preflight(entry=entry, scenarios=scenarios, guardrail=guardrail, models=models)
+    blockers = [issue for issue in issues if issue.level == "blocker"]
+    if blockers:
+        _RUNS[run_id].update(
+            {"status": "failed", "error": "; ".join(issue.message for issue in blockers)}
+        )
+        return
+
+    cancel = asyncio.Event()
+    _RUNS[run_id]["cancel"] = cancel
+
+    def on_progress(progress: Progress) -> None:
+        _RUNS[run_id].update(
+            {
+                "phase": progress.phase,
+                "done": progress.done,
+                "total": progress.total,
+                "detail": progress.detail,
+            }
+        )
+
+    limits = BatchLimits(concurrency=req.concurrency, case_timeout_s=req.case_timeout_s)
+    try:
+        await run_dataset(
+            entry=entry,
+            scenarios=scenarios,
+            guardrail=guardrail,
+            models=models,
+            config=config,
+            limits=limits,
+            runs_root=RUNS,
+            certifications_dir=CERT_DIR,
+            on_progress=on_progress,
+            cancel=cancel,
+        )
+        _RUNS[run_id].update({"status": "done", "phase": "saving", "detail": ""})
+    except Exception as exc:
+        _RUNS[run_id].update({"status": "failed", "error": str(exc)})
+
+
+@app.post("/api/runs")
+async def start_run(req: RunRequest) -> dict:
+    entry = _entry(req.dataset_id)
+    run_id = _run_id()
+    _RUNS[run_id] = {"status": "running", "phase": "loading", "done": 0, "total": 0, "detail": ""}
+    task = asyncio.create_task(_execute(run_id, entry, req))
+    _RUN_TASKS[run_id] = task
+    return {"run_id": run_id}
+
+
+@app.get("/api/runs/{run_id}/progress")
+def run_progress(run_id: str) -> dict:
+    state = _RUNS.get(run_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="运行不存在")
+    return {key: value for key, value in state.items() if key != "cancel"}
+
+
+@app.post("/api/runs/{run_id}/cancel")
+def cancel_run(run_id: str) -> dict:
+    state = _RUNS.get(run_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="运行不存在")
+    cancel = state.get("cancel")
+    if cancel is not None:
+        cancel.set()
+    return {"status": "cancelled"}
+
+
+@app.delete("/api/runs/{run_id}")
+def delete_run(run_id: str) -> dict:
+    base = RUNS.resolve()
+    target = (base / run_id).resolve()
+    if target.parent != base:
+        raise HTTPException(status_code=400, detail=f"只能删除 {base} 下的一级目录")
+    if target.is_dir():
+        shutil.rmtree(target)
+    return {"status": "deleted"}
+
+
+@app.post("/api/calibration/{run_id}")
+def calibrate_run(run_id: str) -> dict:
+    from evalkit.calibration import (
+        calibrate,
+        certify,
+        fill_from_run,
+        load_labels,
+        save_certification,
+    )
+
+    labels = Path("data/calibration/v1/labels.jsonl")
+    if not labels.is_file():
+        raise HTTPException(status_code=400, detail="缺少标注文件")
+
+    try:
+        artifact = load_run(RUNS / run_id)
+        records = fill_from_run(load_labels(labels), RUNS / run_id)
+    except ConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    version_by_judge = {
+        item.split("@")[0]: item.split("@")[1] for item in artifact.config.judges if "@" in item
+    }
+    reports = calibrate(records, resamples=200)
+    for report in reports:
+        version = version_by_judge.get(report.judge, "v0")
+        certification = certify(report, version=version, dataset=artifact.config.dataset)
+        save_certification(CERT_DIR, certification)
+    return {"reports": len(reports)}
 
 
 _STATIC = Path(__file__).resolve().parent / "static"
