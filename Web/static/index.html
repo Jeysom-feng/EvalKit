@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EvalKit</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="nav">
+    <div class="nav-logo">EK</div>
+    <div class="nav-items" id="navItems"></div>
+  </aside>
+  <main class="content">
+    <header class="seg" id="segBar"></header>
+    <div class="welcome card">
+      <div>
+        <h1 id="welcomeTitle">EvalKit</h1>
+        <p id="welcomeSub">LLM 安全评测工具</p>
+      </div>
+      <div class="welcome-actions">
+        <input id="searchBox" placeholder="搜索运行 ID">
+        <button class="btn primary" id="refreshBtn">刷新</button>
+      </div>
+    </div>
+    <section id="page"></section>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
