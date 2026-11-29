@@ -7,10 +7,11 @@ from pathlib import Path
 
 from PySide6.QtCharts import QBarCategoryAxis, QBarSeries, QBarSet, QChart, QChartView, QValueAxis
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPainter
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -67,12 +68,21 @@ def _fmt(value: float | None) -> str:
     return "—" if value is None else f"{value:.1%}"
 
 
+def _soft_shadow(widget: QWidget) -> None:
+    shadow = QGraphicsDropShadowEffect(widget)
+    shadow.setBlurRadius(22)
+    shadow.setColor(QColor(31, 35, 41, 22))
+    shadow.setOffset(0, 4)
+    widget.setGraphicsEffect(shadow)
+
+
 def _kpi(title: str, value: str, color: str = "#4F7CFF", trend: str = "") -> QWidget:
     card = QFrame()
     card.setObjectName("KpiCard")
     card.setStyleSheet(
         "QFrame#KpiCard { background: #FFFFFF; border: 1px solid #EEF1F6; border-radius: 16px; }"
     )
+    _soft_shadow(card)
     layout = QVBoxLayout(card)
     layout.setContentsMargins(18, 16, 18, 16)
     layout.setSpacing(6)
@@ -129,6 +139,7 @@ class RunDetailPanel(Panel):
             " stop:0 #4F7CFF, stop:1 #8B5CF6);"
             " border-radius: 16px; }"
         )
+        _soft_shadow(self._title_card)
         title_layout = QVBoxLayout(self._title_card)
         title_layout.setContentsMargins(24, 20, 24, 20)
         title_layout.setSpacing(4)
