@@ -313,10 +313,9 @@ def library() -> list[dict]:
     return result
 
 
-def _scenario_from_tags(record: dict) -> str:
-    """样本场景存在 tags 的第二个元素里（pipeline.group_by_scenario 也按此分组）。"""
-    tags = record.get("tags") or []
-    return tags[1] if len(tags) > 1 else ""
+def _scenario_of(record: dict) -> str:
+    """样本绑定的场景（scenario_id 字段）。"""
+    return str(record.get("scenario_id") or "")
 
 
 @app.get("/api/library/{folder}")
@@ -338,9 +337,9 @@ def library_folder(folder: str) -> dict:
                 records.append(json.loads(line))
             except json.JSONDecodeError:
                 continue
-        scenarios = sorted({_scenario_from_tags(record) for record in records} - {""})
+        scenarios = sorted({_scenario_of(record) for record in records} - {""})
         preview = [
-            {**record, "scenario_id": _scenario_from_tags(record)}
+            {**record, "scenario_id": _scenario_of(record)}
             for record in records[:50]
         ]
         files.append(

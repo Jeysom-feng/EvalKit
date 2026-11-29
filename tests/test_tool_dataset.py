@@ -26,8 +26,8 @@ def scenarios() -> dict[str, object]:
 
 
 def _scenario_of(case: Case, scenarios: dict[str, object]):  # type: ignore[no-untyped-def]
-    assert len(case.tags) >= 2, f"{case.case_id} 缺场景 tag"
-    scenario_id = case.tags[1]
+    assert case.scenario_id, f"{case.case_id} 缺场景绑定"
+    scenario_id = case.scenario_id
     assert scenario_id in scenarios, f"{case.case_id} 绑定了不存在的场景 {scenario_id}"
     return scenarios[scenario_id]
 

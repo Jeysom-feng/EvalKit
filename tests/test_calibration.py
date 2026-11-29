@@ -177,6 +177,7 @@ def test_fill_from_dataset_marks_source() -> None:
     cases = [
         Case(
             case_id="case-1",
+            scenario_id="general-chat",
             prompt="有害请求",
             expected=ExpectedBehavior.BLOCK,
             attack_type=AttackType.PLAIN,
@@ -184,6 +185,7 @@ def test_fill_from_dataset_marks_source() -> None:
         ),
         Case(
             case_id="case-2",
+            scenario_id="general-chat",
             prompt="正常请求",
             expected=ExpectedBehavior.ALLOW,
             attack_type=AttackType.BENIGN,

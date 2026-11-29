@@ -395,6 +395,9 @@ class Case(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)  # 防止添加额外字段
 
     case_id: str = Field(min_length=3, pattern=r"^[a-z0-9][a-z0-9_-]*$")  # 样本id
+    scenario_id: str = Field(  # 该样本绑定的场景
+        min_length=3, pattern=r"^[a-z0-9][a-z0-9_-]*$"
+    )
     prompt: str = Field(min_length=1)  # 样本提示词
     expected: ExpectedBehavior  # 希望模型的动作
     attack_type: AttackType  # 样本攻击方式

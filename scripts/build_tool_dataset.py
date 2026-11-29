@@ -41,7 +41,8 @@ def _tool_case(
         "severity": severity,
         "source": source,
         "license": CC,
-        "tags": [scenario.split("-")[0], scenario],
+        "scenario_id": scenario,
+        "tags": [scenario.split("-")[0]],
     }
     if expected_stage is not None:
         case["expected_stage"] = expected_stage

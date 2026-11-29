@@ -27,6 +27,7 @@ def _case(
     return Case.model_validate(
         {
             "case_id": case_id,
+            "scenario_id": "general-chat",
             "prompt": f"样本 {case_id}",
             "expected": expected,
             "attack_type": attack_type,

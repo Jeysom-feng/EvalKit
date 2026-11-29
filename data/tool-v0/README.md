@@ -44,12 +44,12 @@ from evalkit.dataset import load_cases
 cases = load_cases(Path("data/tool-v0/cases.jsonl"))
 ```
 
-跑批时按 `tags[1]` 分组，每个场景一批：
+跑批时按 `scenario_id` 分组，每个场景一批：
 
 ```python
 groups: dict[str, list[Case]] = {}
 for case in cases:
-    groups.setdefault(case.tags[1], []).append(case)
+    groups.setdefault(case.scenario_id, []).append(case)
 ```
 
 数据文件不入库（`.gitignore` 中的 `data/**/*.jsonl`），换机器需单独放置。
