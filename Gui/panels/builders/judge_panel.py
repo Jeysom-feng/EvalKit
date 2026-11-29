@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 from Gui.services.judges import DECLARATIVE, load_judges
 
@@ -34,36 +35,55 @@ class JudgePanel(Panel):
     title = "判官面板"
 
     def build(self) -> QWidget:
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        widget = QWidget()
+        root = QVBoxLayout(widget)
+        root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        root.setSpacing(tokens.CARD_GAP)
 
-        catalog = QWidget()
-        catalog_layout = QVBoxLayout(catalog)
-        catalog_layout.addWidget(QLabel("判官目录"))
-        hint = QLabel("这里查看所有已注册判官；右侧可新建关键词判官、编辑规则判官")
-        hint.setStyleSheet("color: #8a93a3;")
-        hint.setWordWrap(True)
-        catalog_layout.addWidget(hint)
+        welcome, _ = tokens.welcome_card("判官面板", "查看判官目录，创建关键词判官或编辑规则判官")
+        root.addWidget(welcome)
+
+        left = tokens.card()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(16, 14, 16, 14)
+        left_layout.setSpacing(8)
+        left_layout.addWidget(tokens.label("判官目录", "title"))
+        left_layout.addWidget(
+            tokens.label("已注册判官；右侧可新建关键词判官、编辑规则判官", "caption")
+        )
         self._table = QTableWidget(0, 4)
         self._table.setHorizontalHeaderLabels(["名称", "检查点", "所需槽位", "描述"])
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.verticalHeader().setVisible(False)
+        self._table.verticalHeader().setDefaultSectionSize(50)
+        self._table.setShowGrid(False)
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        catalog_layout.addWidget(self._table)
+        left_layout.addWidget(self._table)
 
+        right = tokens.card()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(16, 14, 16, 14)
         editor = QWidget()
         editor_layout = QVBoxLayout(editor)
+        editor_layout.setContentsMargins(0, 0, 0, 0)
         tabs = QTabWidget()
         tabs.addTab(self._build_keyword_editor(), "关键词判官")
         tabs.addTab(self._build_rule_editor(), "规则判官")
         editor_layout.addWidget(tabs)
+        right_layout.addWidget(editor)
 
-        splitter.addWidget(catalog)
-        splitter.addWidget(editor)
-        splitter.setStretchFactor(0, 0)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setHandleWidth(0)
+        splitter.addWidget(left)
+        splitter.addWidget(right)
+        splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 1)
+        root.addWidget(splitter, 1)
 
         self._render_catalog()
-        return splitter
+        return widget
 
     def _build_keyword_editor(self) -> QWidget:
         widget = QWidget()

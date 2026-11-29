@@ -8,9 +8,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
     QMessageBox,
-    QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -19,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from evalkit.calibration import calibrate, certify, fill_from_run, load_labels, save_certification
 from evalkit.schema import Certification
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 from Gui.services.loader import load_artifact, load_runs
 
@@ -40,25 +39,33 @@ class CalibrationPanel(Panel):
 
     def build(self) -> QWidget:
         widget = QWidget()
-        layout = QVBoxLayout(widget)
+        root = QVBoxLayout(widget)
+        root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        root.setSpacing(tokens.CARD_GAP)
 
+        welcome, welcome_layout = tokens.welcome_card(
+            "校准", "查看判官可信度档案，或从一次运行生成校准结论"
+        )
         row = QHBoxLayout()
+        row.setSpacing(10)
         self._run = QComboBox()
-        self._run.setMinimumWidth(220)
-        run_btn = QPushButton("从该运行校准")
+        self._run.setMinimumWidth(240)
+        run_btn = tokens.primary_button("从该运行校准")
         run_btn.clicked.connect(self._calibrate_from_run)
-        refresh = QPushButton("刷新档案")
-        refresh.setProperty("flat", True)
-        refresh.clicked.connect(self.reload)
-        row.addWidget(QLabel("运行"))
+        row.addWidget(tokens.label("运行"))
         row.addWidget(self._run, 1)
         row.addWidget(run_btn)
-        row.addWidget(refresh)
-        layout.addLayout(row)
+        welcome_layout.addLayout(row)
+        welcome_layout.addWidget(tokens.label(f"标注文件：{LABELS}", "caption"))
+        root.addWidget(welcome)
 
-        hint = QLabel(f"标注文件：{LABELS}")
-        hint.setStyleSheet("color: #8a93a3;")
-        layout.addWidget(hint)
+        table_card = tokens.card()
+        table_layout = QVBoxLayout(table_card)
+        table_layout.setContentsMargins(18, 16, 18, 18)
+        table_layout.setSpacing(10)
+        table_layout.addWidget(tokens.label("判官档案", "title"))
 
         self._table = QTableWidget(0, 6)
         self._table.setHorizontalHeaderLabels(
@@ -66,8 +73,11 @@ class CalibrationPanel(Panel):
         )
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.verticalHeader().setVisible(False)
+        self._table.verticalHeader().setDefaultSectionSize(54)
+        self._table.setShowGrid(False)
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self._table)
+        table_layout.addWidget(self._table)
+        root.addWidget(table_card, 1)
 
         self.reload()
         return widget

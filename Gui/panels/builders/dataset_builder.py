@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from evalkit.catalog import DatasetEntry, DatasetMeta, list_datasets, write_manifest
 from evalkit.schema import Case
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 
 DATA = Path("data")
@@ -32,12 +33,36 @@ class DatasetBuilderPanel(Panel):
     title = "case 集构建器"
 
     def build(self) -> QWidget:
+        widget = QWidget()
+        root = QVBoxLayout(widget)
+        root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        root.setSpacing(tokens.CARD_GAP)
+
+        welcome, _ = tokens.welcome_card(
+            "case 集构建器", "编辑数据集样本（JSONL），保存后可在新建运行里选择"
+        )
+        root.addWidget(welcome)
+
+        left = tokens.card()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(16, 14, 16, 14)
+        left_layout.addWidget(self._build_list())
+
+        right = tokens.card()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(16, 14, 16, 14)
+        right_layout.addWidget(self._build_editor())
+
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(self._build_list())
-        splitter.addWidget(self._build_editor())
+        splitter.setHandleWidth(0)
+        splitter.addWidget(left)
+        splitter.addWidget(right)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        return splitter
+        root.addWidget(splitter, 1)
+        return widget
 
     def _build_list(self) -> QWidget:
         widget = QWidget()

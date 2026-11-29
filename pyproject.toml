@@ -60,7 +60,6 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 "Judges/**" = ["N999"]
 "Tools/**" = ["N999"]
 "Gui/**" = ["N999"]
-"Gui/theme.py" = ["E501"]
 "scripts/build_dataset.py" = ["E501"]
 "scripts/build_tool_dataset.py" = ["E501"]
 
