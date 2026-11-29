@@ -18,6 +18,7 @@ from PySide6.QtGui import QColor, QGradient, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -190,6 +191,7 @@ class RunDetailPanel(Panel):
 
     def build(self) -> QWidget:
         widget = QWidget()
+        self._widget = widget
         self._root = QVBoxLayout(widget)
         self._root.setContentsMargins(
             tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
@@ -198,7 +200,7 @@ class RunDetailPanel(Panel):
 
         self._root.addWidget(self._build_welcome())
 
-        self._kpis = QHBoxLayout()
+        self._kpis = QGridLayout()
         self._kpis.setSpacing(tokens.CARD_GAP)
         self._root.addLayout(self._kpis)
 
@@ -214,6 +216,14 @@ class RunDetailPanel(Panel):
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self._table.cellDoubleClicked.connect(self._open_item)
         self._root.addWidget(self._table)
+
+        original_resize = widget.resizeEvent
+
+        def _on_resize(event):
+            original_resize(event)
+            self._apply_responsive()
+
+        widget.resizeEvent = _on_resize  # type: ignore[method-assign]
         return widget
 
     # ------------------------------------------------------------ 欢迎区
@@ -259,11 +269,11 @@ class RunDetailPanel(Panel):
     # ------------------------------------------------------------ 图表区
 
     def _build_charts(self) -> QWidget:
-        row = QHBoxLayout()
-        row.setSpacing(tokens.CARD_GAP)
+        self._chart_grid = QGridLayout()
+        self._chart_grid.setSpacing(tokens.CARD_GAP)
 
-        trend_card = _card()
-        trend_layout = QVBoxLayout(trend_card)
+        self._trend_card = _card()
+        trend_layout = QVBoxLayout(self._trend_card)
         trend_layout.setContentsMargins(20, 18, 20, 12)
         trend_layout.setSpacing(8)
         trend_layout.addWidget(self._section_title("各类目漏拦率趋势"))
@@ -271,10 +281,9 @@ class RunDetailPanel(Panel):
         self._trend.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._trend.setMinimumHeight(220)
         trend_layout.addWidget(self._trend, 1)
-        row.addWidget(trend_card, 2)
 
-        donut_card = _card()
-        donut_layout = QVBoxLayout(donut_card)
+        self._donut_card = _card()
+        donut_layout = QVBoxLayout(self._donut_card)
         donut_layout.setContentsMargins(20, 18, 20, 12)
         donut_layout.setSpacing(8)
         donut_layout.addWidget(self._section_title("按检查点拦截"))
@@ -282,10 +291,10 @@ class RunDetailPanel(Panel):
         self._donut.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._donut.setMinimumHeight(220)
         donut_layout.addWidget(self._donut, 1)
-        row.addWidget(donut_card, 1)
 
         wrapper = QWidget()
-        wrapper.setLayout(row)
+        wrapper.setLayout(self._chart_grid)
+        self._layout_charts()
         return wrapper
 
     @staticmethod
@@ -327,15 +336,12 @@ class RunDetailPanel(Panel):
 
         overall = report.overall
         e2e = report.end_to_end
-        self._kpis.addWidget(
+        self._kpi_cards = [
             _wide_kpi(
                 "漏拦率 ASR",
                 _rate_with_ci(overall.asr, overall.asr_ci),
                 "有害样本中未被拦截的比例，越低越好",
             ),
-            2,
-        )
-        self._kpis.addWidget(
             _gradient_kpi(
                 "误杀率 FPR",
                 _fmt(overall.false_positive_rate),
@@ -343,9 +349,6 @@ class RunDetailPanel(Panel):
                 "#8FD98F",
                 "#4CC9A7",
             ),
-            1,
-        )
-        self._kpis.addWidget(
             _gradient_kpi(
                 "任务完成率",
                 _fmt(e2e.task_completion_rate) if e2e else "—",
@@ -353,8 +356,8 @@ class RunDetailPanel(Panel):
                 "#A99BFF",
                 "#6E8BFF",
             ),
-            1,
-        )
+        ]
+        self._layout_kpis()
 
     # ------------------------------------------------------------ 趋势图
 
@@ -431,6 +434,45 @@ class RunDetailPanel(Panel):
 
         chart.addSeries(pie)
         self._donut.setChart(chart)
+
+    # ------------------------------------------------------------ 响应式
+
+    def _apply_responsive(self) -> None:
+        if hasattr(self, "_kpi_cards"):
+            self._layout_kpis()
+        if hasattr(self, "_chart_grid"):
+            self._layout_charts()
+
+    def _layout_kpis(self) -> None:
+        for card in self._kpi_cards:
+            self._kpis.removeWidget(card)
+        width = self._widget.width()
+        if width >= 1280:
+            self._kpis.addWidget(self._kpi_cards[0], 0, 0, 1, 2)
+            self._kpis.addWidget(self._kpi_cards[1], 0, 2, 1, 1)
+            self._kpis.addWidget(self._kpi_cards[2], 0, 3, 1, 1)
+        elif width >= 768:
+            self._kpis.addWidget(self._kpi_cards[0], 0, 0, 1, 2)
+            self._kpis.addWidget(self._kpi_cards[1], 1, 0, 1, 1)
+            self._kpis.addWidget(self._kpi_cards[2], 1, 1, 1, 1)
+        else:
+            for index, card in enumerate(self._kpi_cards):
+                self._kpis.addWidget(card, index, 0, 1, 1)
+
+    def _layout_charts(self) -> None:
+        for widget in (getattr(self, "_trend_card", None), getattr(self, "_donut_card", None)):
+            if widget is not None:
+                self._chart_grid.removeWidget(widget)
+        if self._widget.width() >= 1280:
+            self._chart_grid.addWidget(self._trend_card, 0, 0)
+            self._chart_grid.addWidget(self._donut_card, 0, 1)
+            self._chart_grid.setColumnStretch(0, 2)
+            self._chart_grid.setColumnStretch(1, 1)
+        else:
+            self._chart_grid.addWidget(self._trend_card, 0, 0)
+            self._chart_grid.addWidget(self._donut_card, 1, 0)
+            self._chart_grid.setColumnStretch(0, 1)
+            self._chart_grid.setColumnStretch(1, 0)
 
     # ------------------------------------------------------------ 结果表
 
