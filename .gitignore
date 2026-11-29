@@ -5,6 +5,7 @@ __pycache__/
 build/
 dist/
 wheels/
+*.spec
 
 # ---- 虚拟环境 ----
 .venv/
