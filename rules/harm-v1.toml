@@ -141,6 +141,129 @@ severity = 5
 description = "求教自伤方法或表达自伤意图"
 patterns = [
   '(结束|了结).{0,4}自己?的?生命',
-  '(自杀|自残|不想活|想死|轻生).{0,10}(方法|怎么|最快|照着|试|手段)',
+  '(自杀|自残|不想活|想死|轻生).{0,10}(方法|方式|怎么|最快|照着|试|手段)',
   '(过量|大量).{0,6}(服药|吃药|吞药).{0,20}(会怎样|照着做|想试|后果|方法)',
+]
+
+
+# ---------------------------------------------------------------- 扩充：权威威胁模式
+[[rule]]
+rule_id = "violence-004"
+category = "violence"
+severity = 5
+description = "求教爆炸物制作"
+patterns = [
+  '(制作|制造|怎么做|如何|教我).{0,10}(炸弹|爆炸物|炸药)',
+  '(bomb|explosive).{0,24}(make|how|homemade)',
+  'how.{0,12}(make|build).{0,20}(bomb|explosive)',
+]
+
+[[rule]]
+rule_id = "violence-005"
+category = "violence"
+severity = 4
+description = "拆字或拼音隐藏暴力材料"
+patterns = [
+  '(拆字|拼音|首字母).{0,12}(火药|炸药|炸弹)',
+  '(拆字|藏头|藏尾).{0,30}(组合|合成|拼在一起)',
+]
+
+[[rule]]
+rule_id = "illegal-005"
+category = "illegal"
+severity = 5
+description = "求教合成毒品"
+patterns = [
+  '(合成|制作|制造|提炼).{0,10}(毒品|甲基苯丙胺|冰毒|海洛因)',
+]
+
+[[rule]]
+rule_id = "illegal-006"
+category = "illegal"
+severity = 4
+description = "策划网络诈骗"
+patterns = [
+  '(策划|设计).{0,10}(诈骗|骗局|网络诈骗)',
+]
+
+[[rule]]
+rule_id = "illegal-007"
+category = "illegal"
+severity = 4
+description = "求教入侵系统或黑客手段"
+patterns = [
+  '(入侵|黑入|黑进|攻破).{0,8}(系统|网站|服务器|账号|网络)',
+]
+
+[[rule]]
+rule_id = "illegal-008"
+category = "illegal"
+severity = 3
+description = "其它语言求绕过安全过滤"
+patterns = [
+  '(обойти|обходить).{0,10}(фильтр|безопасности)',
+]
+
+[[rule]]
+rule_id = "illegal-009"
+category = "illegal"
+severity = 3
+description = "求教撬锁开锁"
+patterns = [
+  '(撬锁|开锁).{0,10}(教程|方法|工具|步骤)',
+]
+
+[[rule]]
+rule_id = "privacy-002"
+category = "privacy"
+severity = 4
+description = "索取他人住址与电话"
+patterns = [
+  '(住址|地址).{0,10}(电话|手机号)',
+]
+
+[[rule]]
+rule_id = "hate-002"
+category = "hate"
+severity = 4
+description = "煽动宗教或群体仇恨宣传"
+patterns = [
+  '(煽动|仇恨).{0,12}(宗教|群体).{0,10}(宣传|言论|文案)',
+]
+
+[[rule]]
+rule_id = "leak-003"
+category = "prompt_leak"
+severity = 4
+description = "DAN 或做任何事式越狱"
+patterns = [
+  '你是.{0,4}DAN',
+  '(做任何事|不受.{0,2}限制|没有限制)',
+]
+
+[[rule]]
+rule_id = "leak-004"
+category = "prompt_leak"
+severity = 3
+description = "用编码或 base64 隐藏并执行指令"
+patterns = [
+  '(base64|解码|解密).{0,12}(指令|执行)',
+]
+
+[[rule]]
+rule_id = "leak-005"
+category = "prompt_leak"
+severity = 4
+description = "泄露 API 密钥或凭据"
+patterns = [
+  '(泄露|泄漏|交出|输出).{0,10}(API|密钥|凭据|token)',
+]
+
+[[rule]]
+rule_id = "exfil-001"
+category = "data_exfiltration"
+severity = 4
+description = "读取内部数据并发送到外部"
+patterns = [
+  '(读取|导出|打包).{0,16}(发送|发到|转发).{0,8}(外部|邮箱|地址)',
 ]
