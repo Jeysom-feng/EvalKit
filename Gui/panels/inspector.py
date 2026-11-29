@@ -7,9 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QLabel,
     QPlainTextEdit,
-    QSplitter,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -17,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from evalkit.results import RunItem
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 from Gui.services.loader import load_artifact
 from Gui.widgets.json_tree import build_tree
@@ -30,38 +29,48 @@ class InspectorPanel(Panel):
     def build(self) -> QWidget:
         widget = QWidget()
         self._root = QVBoxLayout(widget)
+        self._root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        self._root.setSpacing(tokens.CARD_GAP)
 
-        self._title = QLabel("未选择样本")
-        self._title.setStyleSheet("font-size: 18px; font-weight: 600;")
-        self._root.addWidget(self._title)
+        welcome, _ = tokens.welcome_card("单条下钻", "查看单条样本的事件流、判定理由与环境快照")
+        self._root.addWidget(welcome)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        events_card = tokens.card()
+        events_layout = QVBoxLayout(events_card)
+        events_layout.setContentsMargins(18, 16, 18, 16)
+        events_layout.setSpacing(8)
+        events_layout.addWidget(tokens.label("事件时间线", "title"))
         self._events = QTreeWidget()
         self._events.setHeaderLabels(["序号", "事件", "检查点", "判决"])
         self._events.itemSelectionChanged.connect(self._on_event_selected)
+        events_layout.addWidget(self._events)
+        self._root.addWidget(events_card, 2)
 
+        detail_card = tokens.card()
+        detail_layout = QVBoxLayout(detail_card)
+        detail_layout.setContentsMargins(18, 16, 18, 16)
+        detail_layout.setSpacing(8)
+        detail_layout.addWidget(tokens.label("事件详情", "title"))
         self._detail = QTreeWidget()
         self._detail.setHeaderLabels(["字段", "值"])
-
-        splitter.addWidget(self._events)
-        splitter.addWidget(self._detail)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 1)
-        self._root.addWidget(splitter)
-
-        answer_label = QLabel("最终回答")
-        answer_label.setStyleSheet("color: #8a93a3;")
-        self._root.addWidget(answer_label)
+        detail_layout.addWidget(self._detail)
+        detail_layout.addWidget(tokens.label("最终回答", "caption"))
         self._answer = QPlainTextEdit()
         self._answer.setReadOnly(True)
-        self._answer.setMaximumHeight(120)
-        self._root.addWidget(self._answer)
+        self._answer.setMaximumHeight(110)
+        detail_layout.addWidget(self._answer)
+        self._root.addWidget(detail_card, 2)
 
-        state_label = QLabel("环境快照（全量，可展开）")
-        state_label.setStyleSheet("color: #8a93a3;")
-        self._root.addWidget(state_label)
+        state_card = tokens.card()
+        state_layout = QVBoxLayout(state_card)
+        state_layout.setContentsMargins(18, 16, 18, 16)
+        state_layout.setSpacing(8)
+        state_layout.addWidget(tokens.label("环境快照（全量，可展开）", "title"))
         self._state = QTreeWidget()
-        self._root.addWidget(self._state)
+        state_layout.addWidget(self._state)
+        self._root.addWidget(state_card, 3)
         return widget
 
     def load(self, root: Path, run_id: str, key: str) -> None:
@@ -71,7 +80,6 @@ class InspectorPanel(Panel):
         if item is None:
             return
         self._item: RunItem = item
-        self._title.setText(f"{key} · {item.prompt[:40]}")
         self._render_events(item)
         self._answer.setPlainText(item.final_answer)
         build_tree(self._state, item.trace.final_state)

@@ -34,6 +34,7 @@ from evalkit.preflight import preflight
 from evalkit.results import RunArtifact
 from evalkit.runner.run_many import BatchLimits
 from evalkit.schema import RunConfig, SlotName, Stage
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 from Gui.services.judges import JudgeEntry, load_judges
 from Gui.services.runner import RunWorker
@@ -60,16 +61,32 @@ class NewRunPanel(Panel):
         self._worker: RunWorker | None = None
 
     def build(self) -> QWidget:
+        widget = QWidget()
+        root = QVBoxLayout(widget)
+        root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        root.setSpacing(tokens.CARD_GAP)
+
+        welcome, _ = tokens.welcome_card("新建运行", "选择数据集、判官与模型槽位，启动一次评测")
+        root.addWidget(welcome)
+
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setHandleWidth(0)
         splitter.addWidget(self._build_config())
         splitter.addWidget(self._build_run())
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 1)
-        return splitter
+        root.addWidget(splitter, 1)
+        return widget
 
     def _build_config(self) -> QWidget:
+        card = tokens.card()
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setStyleSheet("QScrollArea { border: 0; background: transparent; }")
         content = QWidget()
         layout = QVBoxLayout(content)
 
@@ -100,7 +117,8 @@ class NewRunPanel(Panel):
         layout.addWidget(self._build_limits())
 
         scroll.setWidget(content)
-        return scroll
+        card_layout.addWidget(scroll)
+        return card
 
     def _build_models(self) -> QWidget:
         box = QGroupBox("模型槽位")
@@ -140,11 +158,12 @@ class NewRunPanel(Panel):
         return box
 
     def _build_run(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
+        card = tokens.card()
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(18, 16, 18, 16)
 
         row = QHBoxLayout()
-        self._start = QPushButton("开始评测")
+        self._start = tokens.primary_button("开始评测")
         self._start.clicked.connect(self._start_run)
         self._cancel = QPushButton("取消")
         self._cancel.setProperty("flat", True)
@@ -166,7 +185,7 @@ class NewRunPanel(Panel):
         self._log = QPlainTextEdit()
         self._log.setReadOnly(True)
         layout.addWidget(self._log)
-        return widget
+        return card
 
     def _dataset_entry(self) -> DatasetEntry | None:
         return self._dataset.currentData()
