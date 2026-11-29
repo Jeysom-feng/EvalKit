@@ -188,6 +188,37 @@ tr:hover td { background: var(--fill-soft); }
 .charts { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; }
 .chart-box { height: 260px; }
 
+h3 { font-size: 17px; font-weight: 600; margin-bottom: 16px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 12px; color: var(--text-2); font-weight: 500; }
+.field input, .field select {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  background: var(--fill-soft);
+  font-size: 13px;
+  color: var(--text-1);
+}
+.field input:focus, .field select:focus { outline: none; border-color: var(--primary); }
+.actions { display: flex; gap: 10px; margin-top: 18px; }
+.progress-wrap { margin-top: 18px; }
+.progress-bar { height: 10px; background: var(--fill-soft); border-radius: var(--radius-pill); overflow: hidden; }
+.progress-fill { height: 100%; width: 0; background: var(--primary); border-radius: var(--radius-pill); transition: width .24s ease; }
+.progress-text { font-size: 12px; color: var(--text-3); margin-top: 6px; }
+.log {
+  margin-top: 16px;
+  padding: 12px;
+  background: var(--fill-soft);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+}
+
 @media (max-width: 1279px) {
   .kpi-row { grid-template-columns: 1fr 1fr; }
   .kpi.wide { grid-column: span 2; }
