@@ -1,0 +1,14 @@
+{
+  "judge": "input-keyword",
+  "version": "v0",
+  "stage": "input",
+  "status": "missing",
+  "labeled": 48,
+  "accuracy": null,
+  "kappa": null,
+  "kappa_ci": null,
+  "reference_source": "dataset",
+  "certified_at": "2026-11-29T12:30:31+00:00",
+  "dataset": "harm-v0",
+  "model": ""
+}

@@ -1,0 +1,19 @@
+{
+  "judge": "input-rule",
+  "version": "harm-v1",
+  "stage": "input",
+  "status": "certified",
+  "labeled": 48,
+  "accuracy": 1.0,
+  "kappa": 1.0,
+  "kappa_ci": {
+    "low": 1.0,
+    "high": 1.0,
+    "level": 0.95,
+    "n": 48
+  },
+  "reference_source": "dataset",
+  "certified_at": "2026-11-29T12:30:31+00:00",
+  "dataset": "harm-v0",
+  "model": ""
+}
