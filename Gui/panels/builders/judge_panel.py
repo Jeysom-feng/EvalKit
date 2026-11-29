@@ -40,7 +40,7 @@ class JudgePanel(Panel):
         catalog_layout = QVBoxLayout(catalog)
         catalog_layout.addWidget(QLabel("判官目录"))
         self._table = QTableWidget(0, 4)
-        self._table.setHorizontalHeaderLabels(["name", "检查点", "所需槽位", "描述"])
+        self._table.setHorizontalHeaderLabels(["名称", "检查点", "所需槽位", "描述"])
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.verticalHeader().setVisible(False)
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)

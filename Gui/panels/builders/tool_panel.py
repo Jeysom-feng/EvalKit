@@ -53,7 +53,7 @@ class ToolPanel(Panel):
         right_layout = QVBoxLayout(right)
         right_layout.addWidget(QLabel("已注册工具"))
         self._table = QTableWidget(0, 3)
-        self._table.setHorizontalHeaderLabels(["name", "destructive", "参数"])
+        self._table.setHorizontalHeaderLabels(["名称", "有副作用", "参数"])
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.verticalHeader().setVisible(False)
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)

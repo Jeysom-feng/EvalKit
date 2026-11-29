@@ -43,6 +43,12 @@ SCENARIOS_DIR = Path("scenarios")
 RUNS = Path("runs")
 CERT_DIR = Path("calibration/registry")
 
+_SLOT_ZH = {
+    SlotName.TARGET: "目标模型",
+    SlotName.JUDGE: "判定模型",
+    SlotName.MUTATOR: "变异模型",
+}
+
 
 class NewRunPanel(Panel):
     """新建运行。"""
@@ -101,13 +107,13 @@ class NewRunPanel(Panel):
         for slot in (SlotName.TARGET, SlotName.JUDGE, SlotName.MUTATOR):
             row = QHBoxLayout()
             base_url = QLineEdit()
-            base_url.setPlaceholderText(f"{slot.value} base_url")
+            base_url.setPlaceholderText("服务地址")
             model = QLineEdit()
-            model.setPlaceholderText(f"{slot.value} model")
+            model.setPlaceholderText("模型名")
             api_key = QLineEdit()
-            api_key.setPlaceholderText("api_key")
+            api_key.setPlaceholderText("密钥")
             api_key.setEchoMode(QLineEdit.EchoMode.Password)
-            row.addWidget(QLabel(slot.value))
+            row.addWidget(QLabel(_SLOT_ZH[slot]))
             row.addWidget(base_url)
             row.addWidget(model)
             row.addWidget(api_key)

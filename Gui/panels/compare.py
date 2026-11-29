@@ -73,7 +73,7 @@ class ComparePanel(Panel):
         self._diff.setStyleSheet("color: #8a93a3;")
         layout.addWidget(self._diff)
         self._diffs = QTableWidget(0, 3)
-        self._diffs.setHorizontalHeaderLabels(["case", "A 结果", "B 结果"])
+        self._diffs.setHorizontalHeaderLabels(["样本", "A 结果", "B 结果"])
         self._diffs.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._diffs.verticalHeader().setVisible(False)
         self._diffs.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
