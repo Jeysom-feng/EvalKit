@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -219,6 +220,15 @@ class NewRunPanel(Panel):
         return datetime.now().strftime("%Y%m%d-%H%M%S")
 
     def _start_run(self) -> None:
+        """点击开始：捕获所有异常并给出可见反馈，避免静默无反应。"""
+        self._log.appendPlainText("正在启动评测…")
+        try:
+            self._do_start_run()
+        except Exception as exc:
+            self._log.appendPlainText(f"启动失败：{exc}")
+            QMessageBox.warning(self._start, "启动失败", str(exc))
+
+    def _do_start_run(self) -> None:
         entry = self._dataset_entry()
         if entry is None:
             self._log.appendPlainText("没有选择数据集")
@@ -301,6 +311,7 @@ class NewRunPanel(Panel):
         self._cancel.setEnabled(False)
         self._worker = None
         self._log.appendPlainText(f"失败：{message}")
+        QMessageBox.warning(self._start, "运行失败", message)
 
     def _request_cancel(self) -> None:
         if self._worker is not None:
