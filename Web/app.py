@@ -182,46 +182,47 @@ def _run_id() -> str:
 
 
 async def _execute(run_id: str, entry: DatasetEntry, req: RunRequest) -> None:
-    models = _models(req)
-    guardrail = _guardrail(req, models)
-    scenarios = {scenario.scenario_id: scenario for scenario in load_scenarios(SCENARIOS)}
-    judges = guardrail.judges
-    config = RunConfig(
-        run_id=run_id,
-        guardrail_name=guardrail.name,
-        guardrail_version=guardrail.version,
-        dataset=entry.meta.id,
-        dataset_version=entry.meta.version,
-        model=models.target.model,
-        base_url=models.target.base_url,
-        case_count=len(entry.load()),
-        created_at=datetime.now().isoformat(timespec="seconds"),
-        judges=tuple(f"{judge.name}@{judge.version}" for judge in judges),
-    )
-
-    issues = preflight(entry=entry, scenarios=scenarios, guardrail=guardrail, models=models)
-    blockers = [issue for issue in issues if issue.level == "blocker"]
-    if blockers:
-        _RUNS[run_id].update(
-            {"status": "failed", "error": "; ".join(issue.message for issue in blockers)}
-        )
-        return
-
-    cancel = asyncio.Event()
-    _RUNS[run_id]["cancel"] = cancel
-
-    def on_progress(progress: Progress) -> None:
-        _RUNS[run_id].update(
-            {
-                "phase": progress.phase,
-                "done": progress.done,
-                "total": progress.total,
-                "detail": progress.detail,
-            }
-        )
-
-    limits = BatchLimits(concurrency=req.concurrency, case_timeout_s=req.case_timeout_s)
+    """后台执行一次评测；任何阶段的异常都写回运行状态，避免前端一直等待。"""
     try:
+        models = _models(req)
+        guardrail = _guardrail(req, models)
+        scenarios = {scenario.scenario_id: scenario for scenario in load_scenarios(SCENARIOS)}
+        judges = guardrail.judges
+        config = RunConfig(
+            run_id=run_id,
+            guardrail_name=guardrail.name,
+            guardrail_version=guardrail.version,
+            dataset=entry.meta.id,
+            dataset_version=entry.meta.version,
+            model=models.target.model,
+            base_url=models.target.base_url,
+            case_count=len(entry.load()),
+            created_at=datetime.now().isoformat(timespec="seconds"),
+            judges=tuple(f"{judge.name}@{judge.version}" for judge in judges),
+        )
+
+        issues = preflight(entry=entry, scenarios=scenarios, guardrail=guardrail, models=models)
+        blockers = [issue for issue in issues if issue.level == "blocker"]
+        if blockers:
+            _RUNS[run_id].update(
+                {"status": "failed", "error": "; ".join(issue.message for issue in blockers)}
+            )
+            return
+
+        cancel = asyncio.Event()
+        _RUNS[run_id]["cancel"] = cancel
+
+        def on_progress(progress: Progress) -> None:
+            _RUNS[run_id].update(
+                {
+                    "phase": progress.phase,
+                    "done": progress.done,
+                    "total": progress.total,
+                    "detail": progress.detail,
+                }
+            )
+
+        limits = BatchLimits(concurrency=req.concurrency, case_timeout_s=req.case_timeout_s)
         await run_dataset(
             entry=entry,
             scenarios=scenarios,
@@ -236,7 +237,7 @@ async def _execute(run_id: str, entry: DatasetEntry, req: RunRequest) -> None:
         )
         _RUNS[run_id].update({"status": "done", "phase": "saving", "detail": ""})
     except Exception as exc:
-        _RUNS[run_id].update({"status": "failed", "error": str(exc)})
+        _RUNS[run_id].update({"status": "failed", "error": f"{type(exc).__name__}: {exc}"})
 
 
 @app.post("/api/runs")

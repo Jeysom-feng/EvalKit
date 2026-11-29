@@ -235,7 +235,7 @@ async function renderNewRun() {
     .join("");
 
   $("page").innerHTML = `
-    <div class="card">
+    <div class="card fill">
       <h3>新建运行</h3>
       <div class="form-grid">
         <div class="field"><label>数据集</label>
