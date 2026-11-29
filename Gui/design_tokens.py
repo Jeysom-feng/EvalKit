@@ -222,6 +222,7 @@ def build_qss() -> str:
         font-size: {FONT_SIZE_BODY}px;
     }}
     QPushButton:hover {{ background: #FFFFFF; border-color: {PRIMARY}; }}
+    QPushButton:pressed {{ background: #E2E9F7; border-color: {PRIMARY}; }}
     QPushButton#Primary {{
         background: {TEXT_1};
         color: #FFFFFF;
@@ -230,6 +231,8 @@ def build_qss() -> str:
         padding: 9px 20px;
     }}
     QPushButton#Primary:hover {{ background: #1C2536; }}
+    QPushButton#Primary:pressed {{ background: #2A3550; }}
+    QPushButton#Primary:disabled {{ background: #C7CEDC; color: #8A93A3; }}
     QPushButton#Accent {{
         background: {ACCENT_LIME};
         color: {ACCENT_LIME_INK};
