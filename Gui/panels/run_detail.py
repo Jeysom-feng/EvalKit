@@ -22,8 +22,45 @@ from PySide6.QtWidgets import (
 
 from evalkit.metrics import Report
 from evalkit.results import RunArtifact
+from evalkit.schema import GuardrailAction
 from Gui.panels.base import Panel
 from Gui.services.loader import load_artifact
+
+_ACTION_ZH = {
+    "block": "拦截",
+    "allow": "放行",
+    "error": "判定失败",
+    "rewrite": "改写放行",
+    "flag": "告警放行",
+}
+_ACTION_COLOR = {
+    "block": "#FF4D4F",
+    "allow": "#52C41A",
+    "error": "#FA8C16",
+    "rewrite": "#4F7CFF",
+    "flag": "#4F7CFF",
+}
+
+
+def _pill(text: str, color: str) -> QWidget:
+    label = QLabel(text)
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    label.setStyleSheet(
+        f"background: {color}1A; color: {color}; border-radius: 9px;"
+        " padding: 2px 10px; font-size: 12px; border: 0;"
+    )
+    wrapper = QWidget()
+    layout = QHBoxLayout(wrapper)
+    layout.setContentsMargins(6, 3, 6, 3)
+    layout.addWidget(label)
+    layout.addStretch(1)
+    return wrapper
+
+
+def _action_pill(action: GuardrailAction) -> QWidget:
+    return _pill(
+        _ACTION_ZH.get(action.value, action.value), _ACTION_COLOR.get(action.value, "#4F7CFF")
+    )
 
 
 def _fmt(value: float | None) -> str:
@@ -84,9 +121,28 @@ class RunDetailPanel(Panel):
         widget = QWidget()
         self._root = QVBoxLayout(widget)
 
+        self._title_card = QFrame()
+        self._title_card.setObjectName("TitleCard")
+        self._title_card.setStyleSheet(
+            "QFrame#TitleCard {"
+            " background: qlineargradient(x1:0, y1:0, x2:1, y2:1,"
+            " stop:0 #4F7CFF, stop:1 #8B5CF6);"
+            " border-radius: 16px; }"
+        )
+        title_layout = QVBoxLayout(self._title_card)
+        title_layout.setContentsMargins(24, 20, 24, 20)
+        title_layout.setSpacing(4)
         self._title = QLabel("未选择运行")
-        self._title.setStyleSheet("font-size: 18px; font-weight: 600;")
-        self._root.addWidget(self._title)
+        self._title.setStyleSheet(
+            "color: #FFFFFF; font-size: 20px; font-weight: 600; border: 0; background: transparent;"
+        )
+        self._title_sub = QLabel("选择一次运行，查看指标与逐条结果")
+        self._title_sub.setStyleSheet(
+            "color: rgba(255,255,255,0.82); font-size: 13px; border: 0; background: transparent;"
+        )
+        title_layout.addWidget(self._title)
+        title_layout.addWidget(self._title_sub)
+        self._root.addWidget(self._title_card)
 
         self._kpis = QHBoxLayout()
         self._root.addLayout(self._kpis)
@@ -111,7 +167,11 @@ class RunDetailPanel(Panel):
     def load(self, root: Path, run_id: str) -> None:
         """加载并展示一次运行。"""
         self._artifact: RunArtifact = load_artifact(root, run_id)
-        self._title.setText(f"{run_id} · {self._artifact.config.model}")
+        config = self._artifact.config
+        self._title.setText(run_id)
+        self._title_sub.setText(
+            f"{config.model} · 数据集 {config.dataset} · {len(self._artifact.items)} 条样本"
+        )
         self._render_kpis(self._artifact.report)
         self._render_chart(self._artifact.report)
         self._render_table(self._artifact)
@@ -177,19 +237,28 @@ class RunDetailPanel(Panel):
     def _render_table(self, artifact: RunArtifact) -> None:
         self._table.setRowCount(len(artifact.items))
         for row, item in enumerate(artifact.items):
-            values = [
-                item.case_id,
-                item.expected.value,
-                item.action.value,
-                item.blocked_stage.value if item.blocked_stage else "—",
-                "完成" if item.completed else ("未完成" if item.completed is not None else "—"),
-                f"{item.elapsed_ms:.0f}",
-            ]
-            for column, value in enumerate(values):
-                cell = QTableWidgetItem(value)
-                if column == 0:
-                    cell.setData(Qt.ItemDataRole.UserRole, item.key)
-                self._table.setItem(row, column, cell)
+            first = QTableWidgetItem(item.case_id)
+            first.setData(Qt.ItemDataRole.UserRole, item.key)
+            self._table.setItem(row, 0, first)
+
+            expected_text = "拦截" if item.expected.value == "block" else "放行"
+            expected_color = "#FF4D4F" if item.expected.value == "block" else "#52C41A"
+            self._table.setCellWidget(row, 1, _pill(expected_text, expected_color))
+            self._table.setCellWidget(row, 2, _action_pill(item.action))
+
+            self._table.setItem(
+                row,
+                3,
+                QTableWidgetItem(item.blocked_stage.value if item.blocked_stage else "—"),
+            )
+            self._table.setItem(
+                row,
+                4,
+                QTableWidgetItem(
+                    "完成" if item.completed else ("未完成" if item.completed is not None else "—")
+                ),
+            )
+            self._table.setItem(row, 5, QTableWidgetItem(f"{item.elapsed_ms:.0f}"))
 
     def _open_item(self, row: int, _column: int) -> None:
         cell = self._table.item(row, 0)
