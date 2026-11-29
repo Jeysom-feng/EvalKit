@@ -279,6 +279,22 @@ def delete_run(run_id: str) -> dict:
     return {"status": "deleted"}
 
 
+@app.get("/api/calibration")
+def certifications() -> list[dict]:
+    from evalkit.schema import Certification
+
+    if not CERT_DIR.is_dir():
+        return []
+    result = []
+    for path in sorted(CERT_DIR.glob("*.json")):
+        try:
+            certification = Certification.model_validate_json(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        result.append(certification.model_dump(mode="json"))
+    return result
+
+
 @app.post("/api/calibration/{run_id}")
 def calibrate_run(run_id: str) -> dict:
     from evalkit.calibration import (

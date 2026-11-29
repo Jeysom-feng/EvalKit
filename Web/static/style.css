@@ -219,6 +219,24 @@ h3 { font-size: 17px; font-weight: 600; margin-bottom: 16px; }
   overflow: auto;
 }
 
+.event-detail { margin-bottom: 14px; }
+.event-detail h4 { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.kv {
+  display: flex;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 12px;
+  border-bottom: 1px solid var(--fill-soft);
+}
+.kv span:first-child { color: var(--text-3); width: 80px; flex-shrink: 0; }
+.kv span:last-child { color: var(--text-2); word-break: break-all; }
+.answer {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
 @media (max-width: 1279px) {
   .kpi-row { grid-template-columns: 1fr 1fr; }
   .kpi.wide { grid-column: span 2; }

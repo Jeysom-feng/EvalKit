@@ -82,6 +82,9 @@ async function renderPage() {
   if (currentPage === "运行列表") await renderRuns();
   else if (currentPage === "运行详情") await renderDetail();
   else if (currentPage === "新建运行") await renderNewRun();
+  else if (currentPage === "单条下钻") renderInspector();
+  else if (currentPage === "对比") await renderCompare();
+  else if (currentPage === "校准") await renderCalibration();
   else $("page").innerHTML = `<div class="card">「${currentPage}」开发中</div>`;
 }
 
@@ -161,7 +164,7 @@ function renderItems(items) {
       const act = item.action || "allow";
       const tone = act === "block" ? "danger" : act === "allow" ? "success" : act === "error" ? "warn" : "neutral";
       const actZh = { block: "拦截", allow: "放行", error: "判定失败", rewrite: "改写", flag: "告警" }[act] || act;
-      return `<tr>
+      return `<tr data-key="${item.case_id}@${item.scenario_id}">
         <td>${item.case_id}</td>
         <td>${item.expected === "block" ? pill("拦截", "danger") : pill("放行", "success")}</td>
         <td>${pill(actZh, tone)}</td>
@@ -174,6 +177,10 @@ function renderItems(items) {
   $("itemsTable").innerHTML = `<table><thead><tr>
     <th>样本</th><th>预期</th><th>动作</th><th>拦在</th><th>完成</th><th>耗时(ms)</th>
   </tr></thead><tbody>${rows || '<tr><td colspan="6">无数据</td></tr>'}</tbody></table>`;
+  $("itemsTable").querySelectorAll("tr[data-key]").forEach((tr) => {
+    tr.style.cursor = "pointer";
+    tr.onclick = () => { currentCaseKey = tr.dataset.key; switchPage("单条下钻"); };
+  });
 }
 
 function renderCharts(m) {
