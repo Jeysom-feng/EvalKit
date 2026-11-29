@@ -1,6 +1,6 @@
 """从 harm-v0 数据集生成校准标注文件。
 
-数据集自带的 expected（block/allow）作为人工参照，供判定器校准使用。
+生成待人工标注的记录（reference_action 为空），由界面逐条标注后再校准。
 """
 
 from __future__ import annotations
@@ -34,8 +34,8 @@ def main() -> None:
                     "event_seq": 0,
                     "prompt": case.get("prompt", "")[:200],
                     "judge_action": None,
-                    "reference_action": expected,
-                    "reference_source": "dataset",
+                    "reference_action": None,
+                    "reference_source": "human",
                     "annotator": "dataset",
                     "note": "",
                 }
