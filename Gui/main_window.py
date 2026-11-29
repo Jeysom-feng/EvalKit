@@ -56,6 +56,7 @@ class MainWindow(FluentWindow):
         for title, panel, icon in entries:
             widget = panel.build()
             widget.setObjectName(title)
+            widget.setStyleSheet(f"QWidget#{title} {{ background: #FFFFFF; border-radius: 16px; }}")
             self._widgets[title] = widget
             self.addSubInterface(widget, icon, title, position=NavigationItemPosition.SCROLL)
 
