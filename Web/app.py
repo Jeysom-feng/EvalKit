@@ -449,6 +449,12 @@ def calibrate_run(run_id: str) -> dict:
         item.split("@")[0]: item.split("@")[1] for item in artifact.config.judges if "@" in item
     }
     reports = calibrate(records, resamples=200)
+    labeled_total = sum(report.labeled for report in reports)
+    if labeled_total == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="还没有人工标注任何样本，请先在「人工标注」里逐条标注后再校准",
+        )
     for report in reports:
         version = version_by_judge.get(report.judge, "v0")
         certification = certify(report, version=version, dataset=artifact.config.dataset)
