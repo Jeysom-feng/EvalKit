@@ -18,7 +18,15 @@ Qt 适配说明
 from __future__ import annotations
 
 from PySide6.QtGui import QColor, QFont
-from PySide6.QtWidgets import QApplication, QGraphicsDropShadowEffect, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 # ---------------------------------------------------------------- 底色与渐变
 
@@ -292,3 +300,90 @@ def apply_design_tokens(app: QApplication) -> None:
     """把设计令牌应用到整个应用。"""
     app.setStyle("Fusion")
     app.setStyleSheet(build_qss())
+
+
+# ---------------------------------------------------------------- 可复用组件
+
+
+def card() -> QFrame:
+    """标准悬浮白卡：毛玻璃底 + 1px 白描边 + 偏蓝阴影。"""
+    frame = QFrame()
+    frame.setObjectName("Card")
+    frame.setStyleSheet(
+        f"QFrame#Card {{ background: {CARD_BG};"
+        f" border: 1px solid {CARD_BORDER};"
+        f" border-radius: {RADIUS_LG}px; }}"
+    )
+    soft_shadow(frame)
+    return frame
+
+
+def label(text: str, kind: str = "body") -> QLabel:
+    """按排版规则生成文本：title（16–18px）/ body（13–14px）/ caption（11–12px）。"""
+    widget = QLabel(text)
+    style = {
+        "title": f"color: {TEXT_1}; font-size: {FONT_SIZE_TITLE}px; font-weight: 600;",
+        "body": f"color: {TEXT_2}; font-size: {FONT_SIZE_BODY}px;",
+        "caption": (
+            f"color: {TEXT_3}; font-size: {FONT_SIZE_CAPTION}px;"
+            f" font-weight: 500; letter-spacing: {LETTER_SPACING_CAPTION}em;"
+        ),
+        "value": f"color: {TEXT_1}; font-size: {FONT_SIZE_VALUE}px; font-weight: 600;",
+    }[kind]
+    widget.setStyleSheet(style + " border: 0; background: transparent;")
+    return widget
+
+
+def welcome_card(title: str, subtitle: str) -> tuple[QFrame, QVBoxLayout]:
+    """欢迎区卡片：大标题 + 一行灰色说明；右侧控件由调用方追加。"""
+    frame = card()
+    outer = QVBoxLayout(frame)
+    outer.setContentsMargins(28, 24, 28, 24)
+    outer.setSpacing(4)
+    heading = QLabel(title)
+    heading.setStyleSheet(
+        f"color: {TEXT_1}; font-size: 26px; font-weight: 600; border: 0; background: transparent;"
+    )
+    note = QLabel(subtitle)
+    note.setStyleSheet(
+        f"color: {TEXT_3}; font-size: {FONT_SIZE_BODY}px; border: 0; background: transparent;"
+    )
+    outer.addWidget(heading)
+    outer.addWidget(note)
+    return frame, outer
+
+
+def primary_button(text: str) -> QPushButton:
+    """黑底白字圆角胶囊主按钮。"""
+    from PySide6.QtCore import Qt
+
+    button = QPushButton(text)
+    button.setObjectName("Primary")
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    return button
+
+
+def pill(text: str, tone: str = "neutral") -> QWidget:
+    """胶囊状态标签：tone ∈ neutral / success / warn / danger / lime。"""
+    from PySide6.QtWidgets import QHBoxLayout
+
+    palette = {
+        "neutral": (FILL_SOFT, TEXT_2),
+        "success": (SUCCESS_BG, "#1D9E5A"),
+        "warn": (WARN_BG, "#B26A00"),
+        "danger": (DANGER_BG, "#D93B3B"),
+        "lime": (ACCENT_LIME, ACCENT_LIME_INK),
+    }
+    background, foreground = palette.get(tone, palette["neutral"])
+    label = QLabel(text)
+    label.setStyleSheet(
+        f"background: {background}; color: {foreground};"
+        f" border-radius: {RADIUS_PILL}px; padding: 3px 11px;"
+        " font-size: 12px; font-weight: 500; border: 0;"
+    )
+    wrapper = QWidget()
+    layout = QHBoxLayout(wrapper)
+    layout.setContentsMargins(4, 2, 4, 2)
+    layout.addWidget(label)
+    layout.addStretch(1)
+    return wrapper

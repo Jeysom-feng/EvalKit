@@ -1,4 +1,4 @@
-"""运行列表面板：列出全部运行，支持删除产物与打开详情。"""
+"""运行列表面板：欢迎区 + 运行表格。"""
 
 from __future__ import annotations
 
@@ -6,13 +6,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
-    QMenu,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -22,10 +20,11 @@ from PySide6.QtWidgets import (
 )
 
 from evalkit.results import RunSummary
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 from Gui.services.loader import delete_run, load_runs
 
-_COLUMNS = ("run_id", "时间", "模型", "判官", "数据集", "ASR", "误杀率", "F1", "状态")
+_COLUMNS = ("运行 ID", "时间", "模型", "判官", "数据集", "漏拦率", "误杀率", "F1", "状态")
 
 
 def _fmt_rate(value: float | None) -> str:
@@ -36,56 +35,75 @@ class RunsPanel(Panel):
     """运行列表。"""
 
     title = "运行列表"
-    icon = "▸"
 
     def __init__(self, on_open: Callable[[str], None], runs_root: Path = Path("runs")) -> None:
         self._on_open = on_open
-        self._root = runs_root
+        self._root_path = runs_root
 
     def build(self) -> QWidget:
         widget = QWidget()
-        layout = QVBoxLayout(widget)
+        root = QVBoxLayout(widget)
+        root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        root.setSpacing(tokens.CARD_GAP)
 
-        top = QHBoxLayout()
-        title = QLabel("运行列表")
-        title.setStyleSheet("font-size: 18px; font-weight: 600;")
-        self._refresh = QPushButton("刷新")
-        self._refresh.clicked.connect(self.reload)
-        self._delete = QPushButton("删除选中")
-        self._delete.setProperty("flat", True)
-        self._delete.clicked.connect(self._delete_selected)
-        top.addWidget(title)
-        top.addStretch(1)
-        top.addWidget(self._refresh)
-        top.addWidget(self._delete)
+        welcome, welcome_layout = tokens.welcome_card(
+            "运行列表", "查看历史评测结果，双击一行可进入详情"
+        )
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self._search = QLineEdit()
+        self._search.setPlaceholderText("搜索运行 ID")
+        self._search.setFixedWidth(220)
+        row.addWidget(self._search)
+        refresh = tokens.primary_button("刷新")
+        refresh.clicked.connect(self.reload)
+        row.addWidget(refresh)
+        welcome_layout.addLayout(row)
+        root.addWidget(welcome)
+
+        table_card = tokens.card()
+        table_layout = QVBoxLayout(table_card)
+        table_layout.setContentsMargins(12, 8, 12, 12)
+        table_layout.setSpacing(0)
 
         self._table = QTableWidget(0, len(_COLUMNS))
         self._table.setHorizontalHeaderLabels(_COLUMNS)
-        self._table.setAlternatingRowColors(True)
+        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._table.setAlternatingRowColors(False)
+        self._table.setShowGrid(False)
         self._table.verticalHeader().setVisible(False)
+        self._table.verticalHeader().setDefaultSectionSize(54)
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self._table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self._table.customContextMenuRequested.connect(self._context_menu)
         self._table.cellDoubleClicked.connect(self._open_row)
 
-        layout.addLayout(top)
-        layout.addWidget(self._table)
+        table_layout.addWidget(self._table)
+
+        actions = QHBoxLayout()
+        delete_btn = QPushButton("删除选中运行")
+        delete_btn.clicked.connect(self._delete_selected)
+        actions.addWidget(delete_btn)
+        actions.addStretch(1)
+        table_layout.addLayout(actions)
+
+        root.addWidget(table_card, 1)
         self.reload()
         return widget
 
     def reload(self) -> None:
         """重新加载列表。"""
-        rows = load_runs(self._root)
+        rows = load_runs(self._root_path)
         self._table.setRowCount(len(rows))
         for row, summary in enumerate(rows):
             self._set_row(row, summary)
 
     def _set_row(self, row: int, summary: RunSummary) -> None:
         if summary.problem:
-            values = [summary.run_id, "", "", "", "", "", "", "", "版本不符/损坏"]
+            values = [summary.run_id, "", "", "", "", "", "", "", ""]
+            tone, status_text = "danger", "版本不符"
         else:
             values = [
                 summary.run_id,
@@ -96,13 +114,15 @@ class RunsPanel(Panel):
                 _fmt_rate(summary.asr),
                 _fmt_rate(summary.false_positive_rate),
                 _fmt_rate(summary.f1),
-                "正常",
+                "",
             ]
+            tone, status_text = "success", "正常"
         for column, value in enumerate(values):
             item = QTableWidgetItem(value)
             if column == 0:
                 item.setData(Qt.ItemDataRole.UserRole, summary.run_id)
             self._table.setItem(row, column, item)
+        self._table.setCellWidget(row, len(_COLUMNS) - 1, tokens.pill(status_text, tone))
 
     def _selected_run_id(self) -> str | None:
         row = self._table.currentRow()
@@ -122,19 +142,6 @@ class RunsPanel(Panel):
         run_id = self._selected_run_id()
         if run_id is None:
             return
-        self._confirm_delete(run_id)
-
-    def _context_menu(self, position) -> None:  # type: ignore[no-untyped-def]
-        run_id = self._selected_run_id()
-        if run_id is None:
-            return
-        menu = QMenu(self._table)
-        delete_action = QAction("删除运行产物", menu)
-        delete_action.triggered.connect(lambda: self._confirm_delete(run_id))
-        menu.addAction(delete_action)
-        menu.exec(self._table.viewport().mapToGlobal(position))
-
-    def _confirm_delete(self, run_id: str) -> None:
         answer = QMessageBox.question(
             self._table,
             "删除运行产物",
@@ -145,7 +152,7 @@ class RunsPanel(Panel):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            delete_run(self._root, run_id)
+            delete_run(self._root_path, run_id)
         except Exception as exc:
             QMessageBox.critical(self._table, "删除失败", str(exc))
             return
