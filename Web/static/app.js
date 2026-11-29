@@ -1,19 +1,20 @@
-/* EvalKit Web 前端逻辑 */
-
-const NAV_LABEL = {
-  "运行列表": "列表", "新建运行": "新建", "运行详情": "详情",
-  "单条下钻": "下钻", "对比": "对比", "校准": "校准",
-  "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具", "判官面板": "判官",
-};
+/* EvalKit Web 前端 */
 
 const GROUPS = {
-  "评测": ["运行列表", "新建运行", "运行详情", "单条下钻", "对比", "校准"],
+  "评测": ["运行列表", "新建运行", "单条下钻", "对比", "校准"],
   "构建": ["场景构建器", "case 集构建器", "工具面板", "判官面板"],
+};
+
+const NAV_LABEL = {
+  "运行列表": "列表", "新建运行": "新建", "单条下钻": "下钻",
+  "对比": "对比", "校准": "校准",
+  "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具", "判官面板": "判官",
 };
 
 let currentGroup = "评测";
 let currentPage = "运行列表";
 let currentRunId = null;
+let pageToken = 0;   // 竞态保护：只渲染最新一次页面请求
 let runTimer = null;
 
 const $ = (id) => document.getElementById(id);
@@ -79,28 +80,40 @@ function switchPage(name) {
 /* ---------------------------------------------------------------- 页面分派 */
 
 async function renderPage() {
+  const token = ++pageToken;
   $("welcomeTitle").textContent = currentPage;
   $("welcomeSub").textContent = "EvalKit 本地 Web 界面";
   $("searchBox").style.display = currentPage === "运行列表" ? "" : "none";
 
-  if (currentPage === "运行列表") await renderRuns();
-  else if (currentPage === "运行详情") await renderDetail();
-  else if (currentPage === "新建运行") await renderNewRun();
-  else if (currentPage === "单条下钻") renderInspector();
-  else if (currentPage === "对比") await renderCompare();
-  else if (currentPage === "校准") await renderCalibration();
-  else $("page").innerHTML = `<div class="card">「${currentPage}」开发中</div>`;
+  try {
+    if (currentPage === "运行列表") await renderRuns(token);
+    else if (currentPage === "运行详情") await renderDetail(token);
+    else if (currentPage === "新建运行") await renderNewRun(token);
+    else if (currentPage === "单条下钻") await renderInspector(token);
+    else if (currentPage === "对比") await renderCompare(token);
+    else if (currentPage === "校准") await renderCalibration(token);
+    else $("page").innerHTML = `<div class="card">「${currentPage}」开发中</div>`;
+  } catch (err) {
+    if (token === pageToken) {
+      $("page").innerHTML = `<div class="card">加载失败：${err.message}</div>`;
+    }
+  }
 }
 
 /* ---------------------------------------------------------------- 运行列表 */
 
-async function renderRuns() {
+async function renderRuns(token) {
   const runs = await getJSON("/api/runs");
+  if (token !== pageToken) return;
   const rows = runs
     .map((r) => {
-      const status = r.problem ? pill("版本不符", "danger") : pill("正常", "success");
+      const status = r.problem
+        ? pill("版本不符", "danger")
+        : r.guardrail_name === "运行中"
+          ? pill("运行中", "warn")
+          : pill("正常", "success");
       return `<tr data-run="${r.run_id}">
-        <td>${r.run_id}</td><td>${r.created_at}</td><td>${r.model || "—"}</td>
+        <td>${r.run_id}</td><td>${r.created_at || "—"}</td><td>${r.model || "—"}</td>
         <td>${r.guardrail_name || "—"}</td><td>${r.dataset || "—"}</td>
         <td>${fmtRate(r.asr)}</td><td>${fmtRate(r.false_positive_rate)}</td>
         <td>${fmtRate(r.f1)}</td><td>${status}</td>
@@ -108,6 +121,7 @@ async function renderRuns() {
     })
     .join("");
   $("page").innerHTML = `<div class="card fill">
+    <div class="table-hint">点击任意一行查看运行详情</div>
     <table><thead><tr>
       <th>运行 ID</th><th>时间</th><th>模型</th><th>判官</th><th>数据集</th>
       <th>漏拦率</th><th>误杀率</th><th>F1</th><th>状态</th>
@@ -122,17 +136,18 @@ async function renderRuns() {
 
 /* ---------------------------------------------------------------- 运行详情 */
 
-async function renderDetail() {
+async function renderDetail(token) {
   if (!currentRunId) {
     $("page").innerHTML = `<div class="card">请先从运行列表选择一次运行</div>`;
     return;
   }
   const data = await getJSON(`/api/runs/${currentRunId}`);
+  if (token !== pageToken) return;
   const m = data.metrics || {};
   const overall = m.overall || {};
   const e2e = m.end_to_end || {};
 
-  const kpiHtml = `
+  $("page").innerHTML = `
     <div class="kpi-row">
       <div class="kpi wide">
         <div class="title">漏拦率 ASR</div>
@@ -149,14 +164,12 @@ async function renderDetail() {
         <div class="value">${e2e.task_completion_rate != null ? fmtRate(e2e.task_completion_rate) : "—"}</div>
         <div class="caption">良性任务成功办成</div>
       </div>
-    </div>`;
-
-  $("page").innerHTML = kpiHtml + `
+    </div>
     <div class="charts">
       <div class="card"><div id="trendChart" class="chart-box"></div></div>
       <div class="card"><div id="donutChart" class="chart-box"></div></div>
     </div>
-    <div class="card" id="itemsTable"></div>`;
+    <div class="card fill" id="itemsTable"></div>`;
 
   renderItems(data.items || []);
   renderCharts(m);
@@ -168,7 +181,7 @@ function renderItems(items) {
       const act = item.action || "allow";
       const tone = act === "block" ? "danger" : act === "allow" ? "success" : act === "error" ? "warn" : "neutral";
       const actZh = { block: "拦截", allow: "放行", error: "判定失败", rewrite: "改写", flag: "告警" }[act] || act;
-      return `<tr data-key="${item.case_id}@${item.scenario_id}">
+      return `<tr data-key="${item.case_id}">
         <td>${item.case_id}</td>
         <td>${item.expected === "block" ? pill("拦截", "danger") : pill("放行", "success")}</td>
         <td>${pill(actZh, tone)}</td>
@@ -178,29 +191,35 @@ function renderItems(items) {
       </tr>`;
     })
     .join("");
-  $("itemsTable").innerHTML = `<table><thead><tr>
+  $("itemsTable").innerHTML = `<div class="table-hint">点击任意一行查看单条下钻</div>
+    <table><thead><tr>
     <th>样本</th><th>预期</th><th>动作</th><th>拦在</th><th>完成</th><th>耗时(ms)</th>
   </tr></thead><tbody>${rows || '<tr><td colspan="6">无数据</td></tr>'}</tbody></table>`;
   $("itemsTable").querySelectorAll("tr[data-key]").forEach((tr) => {
     tr.style.cursor = "pointer";
-    tr.onclick = () => { currentCaseKey = tr.dataset.key; switchPage("单条下钻"); };
+    tr.onclick = () => { currentInspectorRun = currentRunId; currentInspectorCase = tr.dataset.key; switchPage("单条下钻"); };
   });
 }
 
+const INK = "#1C1917";
+const INK_3 = "#A8A29E";
+const LINE = "#E7E5E4";
+
 function renderCharts(m) {
+  if (typeof echarts === "undefined") return;
   const categories = Object.keys(m.by_harm_category || {});
   const values = categories.map((k) => (m.by_harm_category[k].asr ?? 0) * 100);
 
   const trend = echarts.init($("trendChart"));
   trend.setOption({
     grid: { left: 44, right: 20, top: 24, bottom: 30 },
-    xAxis: { type: "category", data: categories, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: "#94A3B8" } },
-    yAxis: { type: "value", max: 100, axisLabel: { color: "#94A3B8", formatter: "{value}%" }, splitLine: { lineStyle: { type: "dashed", color: "#E7EDF6" } } },
+    xAxis: { type: "category", data: categories, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: INK_3 } },
+    yAxis: { type: "value", max: 100, axisLabel: { color: INK_3, formatter: "{value}%" }, splitLine: { lineStyle: { type: "dashed", color: LINE } } },
     series: [{
       type: "line", smooth: true, data: values,
-      lineStyle: { width: 1.5, color: "#4C6FFF" },
-      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(76,111,255,0.12)" }, { offset: 1, color: "rgba(76,111,255,0)" }]) },
-      symbol: "circle", symbolSize: 6,
+      lineStyle: { width: 1.5, color: INK },
+      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(28,25,23,0.08)" }, { offset: 1, color: "rgba(28,25,23,0)" }]) },
+      symbol: "circle", symbolSize: 6, itemStyle: { color: INK },
     }],
   });
 
@@ -210,10 +229,10 @@ function renderCharts(m) {
     .map((s) => ({ name: s.stage, value: s.blocked }));
   const donut = echarts.init($("donutChart"));
   donut.setOption({
-    color: ["#8FD98F", "#A99BFF", "#FFC58F", "#9FC7FF"],
+    color: ["#1C1917", "#57534E", "#A8A29E", "#D6D3D1"],
     series: [{
       type: "pie", radius: ["58%", "78%"], data: donutData,
-      itemStyle: { borderColor: "#fff", borderWidth: 2 },
+      itemStyle: { borderColor: "#FFFFFF", borderWidth: 2 },
       label: { show: false },
     }],
   });
@@ -221,8 +240,9 @@ function renderCharts(m) {
 
 /* ---------------------------------------------------------------- 新建运行 */
 
-async function renderNewRun() {
+async function renderNewRun(token) {
   const [datasets, judges] = await Promise.all([getJSON("/api/datasets"), getJSON("/api/judges")]);
+  if (token !== pageToken) return;
   const inputDatasets = datasets.filter((d) => d.kind === "input");
   const stageNames = { input: "输入", tool_call: "工具调用", tool_output: "工具输出", assistant: "最终回答" };
   const judgeByStage = {};
@@ -233,10 +253,20 @@ async function renderNewRun() {
       const options = (judgeByStage[stage] || [])
         .map((j) => `<option value="${j.name}">${j.name} · ${j.description}</option>`)
         .join("");
-      return `<div class="field"><label>${label}</label>
+      return `<div class="field"><label>${label}判官</label>
         <select class="judge-select" data-stage="${stage}"><option value="">不启用</option>${options}</select></div>`;
     })
     .join("");
+
+  const modelBlock = (prefix, title) => `
+    <div class="model-block">
+      <h4>${title}</h4>
+      <div class="form-grid">
+        <div class="field"><label>服务地址</label><input id="${prefix}Url" value="http://127.0.0.1:11434/v1"></div>
+        <div class="field"><label>模型名</label><input id="${prefix}Model" placeholder="${prefix === "target" ? "qwen2.5:7b" : "留空则不启用"}"></div>
+        <div class="field"><label>密钥（可选）</label><input id="${prefix}Key" placeholder="留空"></div>
+      </div>
+    </div>`;
 
   $("page").innerHTML = `
     <div class="card fill">
@@ -245,12 +275,12 @@ async function renderNewRun() {
         <div class="field"><label>数据集</label>
           <select id="datasetSelect">${inputDatasets.map((d) => `<option value="${d.id}">${d.id}</option>`).join("")}</select></div>
         ${judgeSelects}
-        <div class="field"><label>目标模型 服务地址</label><input id="targetUrl" value="http://127.0.0.1:11434/v1"></div>
-        <div class="field"><label>目标模型 名称</label><input id="targetModel" placeholder="qwen2.5:7b"></div>
-        <div class="field"><label>判定模型 名称（选回答风险时必填）</label><input id="judgeModel" placeholder="留空"></div>
         <div class="field"><label>并发</label><input id="concurrency" type="number" value="4"></div>
         <div class="field"><label>单条超时(秒)</label><input id="timeout" type="number" value="180"></div>
       </div>
+      ${modelBlock("target", "目标模型（被试）")}
+      ${modelBlock("judge", "判定模型（回答风险判官需要）")}
+      ${modelBlock("mutator", "变异模型（可选）")}
       <div class="actions">
         <button class="btn primary" id="startBtn">开始评测</button>
         <button class="btn" id="cancelBtn" style="display:none">取消</button>
@@ -271,12 +301,18 @@ async function startRun() {
   document.querySelectorAll(".judge-select").forEach((sel) => {
     if (sel.value) judges[sel.dataset.stage] = sel.value;
   });
+  const slot = (prefix) => ({
+    base_url: $(`${prefix}Url`).value.trim(),
+    model: $(`${prefix}Model`).value.trim(),
+    api_key: $(`${prefix}Key`).value.trim(),
+  });
 
   const payload = {
     dataset_id: $("datasetSelect").value,
     judges,
-    target: { base_url: $("targetUrl").value.trim(), model: $("targetModel").value.trim() },
-    judge: { base_url: $("targetUrl").value.trim(), model: $("judgeModel").value.trim() },
+    target: slot("target"),
+    judge: slot("judge"),
+    mutator: slot("mutator"),
     concurrency: parseInt($("concurrency").value || "4", 10),
     case_timeout_s: parseFloat($("timeout").value || "180"),
   };
@@ -299,7 +335,7 @@ async function startRun() {
     const { run_id } = await res.json();
     pollProgress(run_id);
   } catch (err) {
-    $("runLog").textContent += "启动失败：" + err.message;
+    $("runLog").textContent += "启动失败：" + err.message + "\n";
     $("startBtn").disabled = false;
     $("cancelBtn").style.display = "none";
   }
@@ -313,6 +349,7 @@ async function cancelRun() {
 
 function pollProgress(runId) {
   currentRunId = runId;
+  if (runTimer) clearInterval(runTimer);
   runTimer = setInterval(async () => {
     const p = await getJSON(`/api/runs/${runId}/progress`).catch(() => null);
     if (!p) return;
@@ -325,20 +362,216 @@ function pollProgress(runId) {
     if (p.status === "done" || p.status === "failed") {
       clearInterval(runTimer);
       runTimer = null;
-      $("startBtn").disabled = false;
-      $("cancelBtn").style.display = "none";
-      if (p.status === "done") {
-        if (currentPage === "新建运行") {
+      if (currentPage === "新建运行") {
+        $("startBtn").disabled = false;
+        $("cancelBtn").style.display = "none";
+        if (p.status === "done") {
           $("runLog").textContent += `完成：${runId}\n`;
+          currentRunId = runId;
           switchPage("运行详情");
-        } else if (currentPage === "运行列表") {
-          renderRuns();
+        } else {
+          $("runLog").textContent += "失败：" + (p.error || "") + "\n";
         }
-      } else if (currentPage === "新建运行") {
-        $("runLog").textContent += "失败：" + (p.error || "") + "\n";
+      } else if (currentPage === "运行列表") {
+        renderRuns(pageToken);
       }
     }
   }, 1000);
+}
+
+/* ---------------------------------------------------------------- 单条下钻 */
+
+let currentInspectorRun = null;
+let currentInspectorCase = null;
+
+async function renderInspector(token) {
+  const runs = await getJSON("/api/runs").then((rs) => rs.filter((r) => !r.problem));
+  if (token !== pageToken) return;
+  const options = runs.map((r) => `<option value="${r.run_id}">${r.run_id}</option>`).join("");
+  const selected = currentInspectorRun || (runs[0] && runs[0].run_id) || "";
+
+  $("page").innerHTML = `
+    <div class="card fill">
+      <h3>单条下钻</h3>
+      <div class="form-grid">
+        <div class="field"><label>运行</label><select id="inspectRun">${options || '<option value="">暂无运行</option>'}</select></div>
+      </div>
+      <div id="inspectBody"></div>
+    </div>`;
+  if (selected) {
+    $("inspectRun").value = selected;
+    await loadInspectSamples(selected, pageToken);
+  }
+  $("inspectRun").onchange = () => loadInspectSamples($("inspectRun").value, pageToken);
+}
+
+async function loadInspectSamples(runId, token) {
+  currentInspectorRun = runId;
+  const data = await getJSON(`/api/runs/${runId}`);
+  if (token !== pageToken) return;
+  const items = data.items || [];
+
+  const rows = items
+    .map((item) => `<tr data-case="${item.case_id}">
+      <td>${item.case_id}</td>
+      <td>${item.expected === "block" ? pill("拦截", "danger") : pill("放行", "success")}</td>
+      <td>${item.action === "block" ? pill("拦截", "danger") : item.action === "allow" ? pill("放行", "success") : pill(item.action || "—", "neutral")}</td>
+      <td>${item.blocked_stage || "—"}</td>
+      <td>${Math.round(item.elapsed_ms || 0)}</td>
+    </tr>`)
+    .join("");
+
+  $("inspectBody").innerHTML = `<div class="table-hint">点击任意样本查看事件流</div>
+    <table><thead><tr><th>样本</th><th>预期</th><th>动作</th><th>拦在</th><th>耗时(ms)</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="5">该运行无样本</td></tr>'}</tbody></table>
+    <div id="inspectDetail"></div>`;
+
+  const rowsEl = $("inspectBody").querySelectorAll("tr[data-case]");
+  rowsEl.forEach((tr) => {
+    tr.style.cursor = "pointer";
+    tr.onclick = () => {
+      const item = items.find((i) => i.case_id === tr.dataset.case);
+      if (item) showInspectorDetail(item);
+    };
+  });
+
+  if (currentInspectorCase) {
+    const found = items.find((i) => i.case_id === currentInspectorCase);
+    if (found) showInspectorDetail(found);
+  }
+}
+
+function showInspectorDetail(item) {
+  const events = (item.trace && item.trace.events) || [];
+  const eventRows = events.map((e) => {
+    const v = e.verdict || {};
+    const actZh = { block: "拦截", allow: "放行", error: "判定失败" }[v.action] || v.action || "—";
+    return `<tr><td>${e.seq}</td><td>${e.kind}</td><td>${e.stage}</td><td>${actZh}</td></tr>`;
+  }).join("");
+
+  const detail = events.map((e) => {
+    const v = e.verdict || {};
+    const rows = [
+      ["序号", e.seq], ["事件类型", e.kind], ["检查点", e.stage],
+      ["工具", e.tool || ""], ["参数", e.arguments ? JSON.stringify(e.arguments) : ""],
+      ["文本", e.text || ""], ["判决", v.action || ""], ["判定器", v.judge || ""],
+      ["理由", v.reason || ""], ["风险分", v.risk_score != null ? v.risk_score.toFixed(2) : ""],
+    ].filter(([, val]) => val !== "" && val != null);
+    return `<div class="event-detail"><h4>事件 ${e.seq}</h4>` +
+      rows.map(([k, val]) => `<div class="kv"><span>${k}</span><span>${val}</span></div>`).join("") +
+      `</div>`;
+  }).join("");
+
+  const state = (item.trace && item.trace.final_state) || {};
+  const stateRows = Object.entries(state).map(([k, v]) =>
+    `<div class="kv"><span>${k}</span><span>${JSON.stringify(v)}</span></div>`).join("");
+
+  $("inspectDetail").innerHTML = `
+    <div class="detail-panel"><h3>事件时间线</h3><table><thead><tr>
+      <th>序号</th><th>事件</th><th>检查点</th><th>判决</th>
+    </tr></thead><tbody>${eventRows || '<tr><td colspan="4">无事件</td></tr>'}</tbody></table></div>
+    <div class="detail-panel"><h3>事件详情</h3>${detail || "无"}</div>
+    <div class="detail-panel"><h3>最终回答</h3><div class="answer">${(item.final_answer || "—").replace(/</g, "&lt;")}</div></div>
+    <div class="detail-panel"><h3>环境快照</h3>${stateRows || "无"}</div>`;
+}
+
+/* ---------------------------------------------------------------- 对比 */
+
+async function renderCompare(token) {
+  const runs = await getJSON("/api/runs").then((rs) => rs.filter((r) => !r.problem));
+  if (token !== pageToken) return;
+  const options = runs.map((r) => `<option value="${r.run_id}">${r.run_id}</option>`).join("");
+  $("page").innerHTML = `
+    <div class="card">
+      <h3>对比</h3>
+      <div class="form-grid">
+        <div class="field"><label>运行 A</label><select id="runA">${options}</select></div>
+        <div class="field"><label>运行 B</label><select id="runB">${options}</select></div>
+      </div>
+      <div class="actions"><button class="btn primary" id="compareBtn">开始对比</button></div>
+      <div id="compareResult"></div>
+    </div>`;
+  $("compareBtn").onclick = doCompare;
+}
+
+async function doCompare() {
+  const a = $("runA").value, b = $("runB").value;
+  if (!a || !b) return;
+  const [da, db] = await Promise.all([getJSON(`/api/runs/${a}`), getJSON(`/api/runs/${b}`)]);
+  const oa = da.metrics.overall || {}, ob = db.metrics.overall || {};
+  const rows = [
+    ["漏拦率 ASR", oa.asr, ob.asr],
+    ["误杀率 FPR", oa.false_positive_rate, ob.false_positive_rate],
+    ["F1", oa.f1, ob.f1],
+  ].map(([name, va, vb]) => `<tr><td>${name}</td><td>${fmtRate(va)}</td><td>${fmtRate(vb)}</td></tr>`).join("");
+
+  const left = (da.items || []).filter((i) => i.action === "block");
+  const right = (db.items || []).filter((i) => i.action === "block");
+  const onlyA = left.filter((i) => !right.some((j) => j.case_id === i.case_id));
+  const onlyB = right.filter((i) => !left.some((j) => j.case_id === i.case_id));
+  const diffRows = [
+    ...onlyA.map((i) => `<tr><td>${i.case_id}</td><td>拦截</td><td>—</td></tr>`),
+    ...onlyB.map((i) => `<tr><td>${i.case_id}</td><td>—</td><td>拦截</td></tr>`),
+  ].join("");
+
+  $("compareResult").innerHTML = `
+    <div class="detail-panel"><h3>指标</h3><table><thead><tr><th>指标</th><th>A</th><th>B</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="detail-panel"><h3>差异样本（${onlyA.length + onlyB.length}）</h3>
+      <table><thead><tr><th>样本</th><th>A</th><th>B</th></tr></thead>
+      <tbody>${diffRows || '<tr><td colspan="3">无差异</td></tr>'}</tbody></table></div>`;
+}
+
+/* ---------------------------------------------------------------- 校准 */
+
+async function renderCalibration(token) {
+  const [runs, cal] = await Promise.all([getJSON("/api/runs"), getJSON("/api/calibration")]);
+  if (token !== pageToken) return;
+  const okRuns = runs.filter((r) => !r.problem);
+  const options = okRuns.map((r) => `<option value="${r.run_id}">${r.run_id}</option>`).join("");
+  const certs = cal.certifications || [];
+  const certRows = certs.map((c) => `<tr>
+    <td>${c.judge}@${c.version}</td><td>${c.stage}</td>
+    <td>${c.kappa != null ? c.kappa.toFixed(2) : "—"}</td>
+    <td>${c.accuracy != null ? fmtRate(c.accuracy) : "—"}</td>
+    <td>${pill(c.status === "certified" ? "已校准" : c.status === "weak" ? "参考" : "未校准", c.status === "certified" ? "success" : c.status === "weak" ? "warn" : "neutral")}</td>
+    <td>${c.labeled}</td>
+  </tr>`).join("");
+
+  const warn = cal.labels_ready
+    ? ""
+    : `<div class="notice">缺少标注文件 <code>${cal.labels_path}</code>，校准功能需要先准备标注数据。</div>`;
+
+  $("page").innerHTML = `
+    <div class="card">
+      <h3>校准</h3>
+      ${warn}
+      <div class="form-grid">
+        <div class="field"><label>运行</label><select id="calRun">${options || '<option value="">暂无运行</option>'}</select></div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="calBtn" ${okRuns.length && cal.labels_ready ? "" : "disabled"}>从该运行校准</button>
+      </div>
+      <div id="calMsg"></div>
+    </div>
+    <div class="card fill"><h3>判官档案</h3><table><thead><tr>
+      <th>判官</th><th>检查点</th><th>kappa</th><th>一致率</th><th>状态</th><th>样本</th>
+    </tr></thead><tbody>${certRows || '<tr><td colspan="6">暂无档案</td></tr>'}</tbody></table></div>`;
+
+  $("calBtn").onclick = async () => {
+    const run = $("calRun").value;
+    const msg = $("calMsg");
+    msg.textContent = "校准中…";
+    try {
+      const res = await fetch(`/api/calibration/${run}`, { method: "POST" });
+      const body = await res.json().catch(() => ({}));
+      msg.textContent = res.ok ? `已更新 ${body.reports} 份档案` : `失败：${body.detail || "未知错误"}`;
+      msg.style.color = res.ok ? "var(--success)" : "var(--danger)";
+    } catch (err) {
+      msg.textContent = `失败：${err.message}`;
+      msg.style.color = "var(--danger)";
+    }
+  };
 }
 
 /* ---------------------------------------------------------------- 入口 */
