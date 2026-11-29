@@ -17,9 +17,6 @@ dependencies = [
     "fastapi>=0.165.0",
     "httpx>=0.29.0",
     "pydantic>=2.14.3",
-    "pyside6>=6.12.0",
-    "pyside6-addons>=6.12.0",
-    "pyside6-fluent-widgets>=1.11.3",
     "uvicorn>=0.55.0",
 ]
 
@@ -41,7 +38,6 @@ default = true
 dev = [
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
-    "pyinstaller>=6.22.3",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
@@ -52,7 +48,7 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["src", "tests", "Judges", "Tools", "Gui", "Web"]
+src = ["src", "tests", "Judges", "Tools", "Web"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "RUF"]
@@ -61,13 +57,12 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 "Judges/**" = ["N999"]
 "Tools/**" = ["N999"]
-"Gui/**" = ["N999"]
 "Web/**" = ["N999"]
 "scripts/build_dataset.py" = ["E501"]
 "scripts/build_tool_dataset.py" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["evalkit", "Judges", "Tools", "Gui"]
+known-first-party = ["evalkit", "Judges", "Tools"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -75,7 +70,7 @@ quote-style = "double"
 # ---------------------------- mypy：类型检查（strict） ----------------------------
 [tool.mypy]
 python_version = "3.13"
-files = ["src", "tests", "scripts", "Judges", "Tools", "Gui", "Web"]
+files = ["src", "tests", "scripts", "Judges", "Tools", "Web"]
 mypy_path = "src"
 exclude = ["^scripts/build_plan_docx\\.py$"]
 strict = true
@@ -83,15 +78,6 @@ warn_unreachable = true
 show_error_codes = true
 disable_error_code = ["import-untyped"]
 
-[[tool.mypy.overrides]]
-module = "Gui.*"
-disallow_untyped_defs = false
-check_untyped_defs = false
-disallow_any_generics = false
-disallow_untyped_calls = false
-warn_return_any = false
-disallow_subclassing_any = false
-ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = "Web.*"
