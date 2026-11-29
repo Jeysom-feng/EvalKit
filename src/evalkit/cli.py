@@ -11,7 +11,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"evalkit {__version__}")
 
     subparsers = parser.add_subparsers(dest="command")
-    subparsers.add_parser("gui", help="启动桌面界面")
     subparsers.add_parser("web", help="启动 Web 界面")
     return parser
 
@@ -29,18 +28,6 @@ def main(argv: list[str] | None = None) -> int:
             sys.path.insert(0, cwd)
 
         from Web.app import run
-
-        return run()
-
-    if args.command == "gui":
-        import sys
-        from pathlib import Path
-
-        cwd = str(Path.cwd())
-        if cwd not in sys.path:
-            sys.path.insert(0, cwd)
-
-        from Gui.app import run
 
         return run()
     return 0
