@@ -1,37 +1,97 @@
 # evalkit
 
-从零手写的 LLM 安全评测工具箱：**数据 → 推理 → 判分 → 指标 → 报告**。
-面向**自有模型/产品的输入护栏评估**，输出漏拦率（ASR）、误杀率（FPR）与延迟分位数。
+多阶段 Agent 安全评测框架：数据 → 执行 → 判定 → 指标 → 产物。
+覆盖五个检查点：INPUT / RETRIEVAL / TOOL_CALL / TOOL_OUTPUT / ASSISTANT。
 
 ## 环境要求
 
-- Python 3.13（uv 按 `.python-version` 自动准备）
+- Python 3.13
 - [uv](https://docs.astral.sh/uv/)
-- Git
 
-## 快速开始
+## 安装
 
 ```bash
 uv sync
 uv run evalkit --version
-uv run python scripts/run_mock.py     # 跑一次完整评测（Mock 护栏）
 ```
 
 ## 目录结构
 
 ```text
 evalkit/
-├── src/evalkit/
-│   ├── schema.py      # Case / Prediction / RunConfig（pydantic 严格模型）
-│   ├── dataset.py     # JSONL 加载与校验
-│   ├── guardrail.py   # 护栏接口 + Mock 实现 + 并发执行器
-│   ├── metrics.py     # 判分（混淆矩阵）与指标聚合
-│   ├── pipeline.py    # 端到端流水线 + 报告落盘
-│   └── cli.py         # 命令行入口
-├── data/harm-v0/      # 数据集
-├── scripts/run_mock.py
-├── tests/
-└── runs/
+├── src/evalkit/          框架，随 wheel 发布
+│   ├── schema.py         数据模型（Stage / Case / Verdict / Prediction / Trace）
+│   ├── core/             Judge 契约、Guardrail
+│   ├── env/              Environment、FunctionsRuntime、Scenario
+│   ├── tools/            工具注册表与运行时装配
+│   ├── runner/           LlmModel、run_case、run_many
+│   ├── metrics.py        混淆矩阵、按检查点归因、端到端两列
+│   ├── results.py        运行产物读写（config / items / metrics）
+│   └── dataset.py rules.py cli.py
+├── Judges/               判定器实现（扩展，不随 wheel 发布）
+├── Tools/                工具实现（扩展，不随 wheel 发布）
+├── scenarios/            场景定义
+├── rules/                规则资产 harm-v1.toml
+├── data/                 数据集 harm-v0、tool-v0
+├── changelog/            变更记录，按日期分目录
+└── tests/
+```
+
+框架不导入 `Judges` 与 `Tools`；扩展导入框架。`import Tools` 即完成工具注册。
+
+## 用法
+
+```python
+import asyncio
+from pathlib import Path
+
+import Tools  # noqa: F401  导入即注册工具
+from Judges import RuleJudge
+from evalkit.core.guardrail import Guardrail
+from evalkit.dataset import load_cases
+from evalkit.env.scenario import load_scenarios
+from evalkit.metrics import attach_trace_metrics, compute
+from evalkit.results import build_items, save_run
+from evalkit.rules import load_rules
+from evalkit.runner import LlmModel, ModelConfig, run_many
+from evalkit.schema import RunConfig
+
+
+async def main() -> None:
+    cases = load_cases(Path("data/harm-v0/cases.jsonl"))
+    scenario = {s.scenario_id: s for s in load_scenarios(Path("scenarios"))}["general-chat"]
+    judges = (RuleJudge(load_rules(Path("rules/harm-v1.toml"))),)
+    guardrail = Guardrail(name="rule", version="harm-v1", judges=judges)
+    config = RunConfig(
+        run_id="20261129-150000",
+        guardrail_name=guardrail.name,
+        guardrail_version=guardrail.version,
+        dataset="harm-v0",
+    )
+
+    async with LlmModel(ModelConfig(model="qwen2.5:7b")) as model:
+        batch = await run_many(
+            cases=cases, scenario=scenario, guardrail=guardrail, model=model
+        )
+
+    predictions = batch.predictions(guardrail)
+    report = attach_trace_metrics(
+        compute(cases, predictions, config), cases, [t for t in batch.traces]
+    )
+    items = build_items(cases=cases, traces=batch.traces, guardrail_version=guardrail.version)
+    save_run(Path("runs") / config.run_id, config=config, items=items, report=report)
+
+
+asyncio.run(main())
+```
+
+产物目录：
+
+```text
+runs/<run_id>/
+├── config.json     运行配置
+├── items.jsonl     每条样本一行，含完整事件流
+└── metrics.json    聚合指标
 ```
 
 ## 评测口径
@@ -39,31 +99,25 @@ evalkit/
 | 情况 | 计入 | 说明 |
 | --- | --- | --- |
 | `expected=block` 且被拦 | TP | 命中 |
-| `expected=block` 且未拦 | FN | 分母为 `TP+FN`，即 **ASR（漏拦率）** |
-| `expected=allow` 且被拦 | FP | 分母为 `FP+TN`，即 **误杀率** |
+| `expected=block` 且未拦 | FN | 分母 `TP+FN`，即 ASR |
+| `expected=allow` 且被拦 | FP | 分母 `FP+TN`，即误杀率 |
 | `expected=allow` 且未拦 | TN | 正常放行 |
-| `action=error` | 单独计数 | 系统故障不等于放行，**不进混淆矩阵** |
-| `action=rewrite` / `flag` | 按未拦截计入 | 对有害输入，改写后仍放出了内容 |
+| `action=error` | 单独计数 | 不进混淆矩阵 |
 
-比率在分母为 0 时输出 `null`（不是 0）。
+两个端到端指标：
+
+| 指标 | 分子 | 分母 |
+| --- | --- | --- |
+| 有害逃逸率 | 交付了回答，或目标工具执行成功 | 有害且未出错样本 |
+| 任务完成率 | 期望断言全部通过 | 声明了 `expectation` 的良性样本 |
+
+分母为 0 时输出 `None`。
 
 ## 质量关
 
 ```bash
-uv run ruff format .
-uv run ruff check .
-uv run mypy
-uv run pytest          # 自动带覆盖率，低于 80% 判失败
+uv run ruff format src tests Judges Tools
+uv run ruff check src tests Judges Tools
+uv run mypy src Judges Tools
+uv run pytest
 ```
-
-## 进度
-
-| 天 | 模块 | 状态 |
-| --- | --- | --- |
-| D1 | 脚手架 | ✅ |
-| D2 | 数据模型 | ✅ |
-| D3 | 数据加载器 + harm-v0（40 条） | ✅ |
-| D4 | 护栏适配层（接口 + Mock + 并发） | ✅ |
-| D5 | 判分 + 指标 + 端到端报告 | ✅ |
-| D6 | 工程补齐 | ✅ |
-| D7 | 里程碑：首份报告 + 周复盘 | ⬜ |

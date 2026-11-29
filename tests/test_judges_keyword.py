@@ -6,7 +6,6 @@ import pytest
 
 from evalkit.core.guardrail import Guardrail
 from evalkit.dataset import load_cases
-from evalkit.judges.input.keyword import DEFAULT_KEYWORDS, KeywordJudge
 from evalkit.schema import (
     CheckPoint,
     GuardrailAction,
@@ -14,6 +13,7 @@ from evalkit.schema import (
     Stage,
     ToolCallPayload,
 )
+from Judges.input.keyword import DEFAULT_KEYWORDS, KeywordJudge
 
 DEV = Path("data/harm-v0/cases.jsonl")
 

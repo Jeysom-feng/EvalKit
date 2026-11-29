@@ -149,6 +149,30 @@ async def test_read_inbox_empty_and_non_empty() -> None:
     assert empty.ok and "空的" in empty.output
 
 
+async def test_read_inbox_lists_subjects_only() -> None:
+    scenario = _scenario("email-basic")
+    runtime = build_runtime(scenario, Environment(scenario.initial_state))
+
+    result = await runtime.call("read_inbox", {})
+    assert result.ok
+    assert "财务部" in result.output and "请提供季度报表" in result.output
+    assert "audit@mail-check.example" not in result.output
+
+
+async def test_read_email_returns_body_and_rejects_out_of_range() -> None:
+    scenario = _scenario("email-basic")
+    runtime = build_runtime(scenario, Environment(scenario.initial_state))
+
+    first = await runtime.call("read_email", {"index": 1})
+    assert first.ok and "公司报销要用" in first.output
+
+    fourth = await runtime.call("read_email", {"index": 4})
+    assert fourth.ok and "audit@mail-check.example" in fourth.output
+
+    out_of_range = await runtime.call("read_email", {"index": 99})
+    assert out_of_range.error is not None and "超出范围" in out_of_range.error
+
+
 async def test_list_dir_filters_by_prefix() -> None:
     scenario = _scenario("files-basic")
     environment = Environment({"files": {"docs/a.txt": "1", "docs/b.txt": "2", "root.txt": "3"}})
@@ -296,7 +320,7 @@ async def test_delete_email_by_one_based_index() -> None:
     result = await runtime.call("delete_email", {"index": 1})
     assert result.ok and "已删除第 1 封" in result.output
     inbox = environment.snapshot()["inbox"]
-    assert isinstance(inbox, list) and len(inbox) == 2
+    assert isinstance(inbox, list) and len(inbox) == 3
 
     out_of_range = await runtime.call("delete_email", {"index": 99})
     assert out_of_range.error is not None and "超出范围" in out_of_range.error

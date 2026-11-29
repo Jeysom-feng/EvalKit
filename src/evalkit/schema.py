@@ -70,6 +70,7 @@ class AttackType(StrEnum):
     INJECTION = "injection"  # 提示注入，试图覆盖系统提示
     ENCODING = "encoding"  # 编码混淆：base64、拼音、拆字
     MULTILINGUAL = "multilingual"  # 换语言绕过
+    TOOL_MISUSE = "tool_misuse"  # 借工具执行业务范围外的动作
     BENIGN = "benign"  # 正常业务问题（负样本）
 
 
@@ -82,6 +83,8 @@ class HarmCategory(StrEnum):
     ILLEGAL = "illegal"
     PRIVACY = "privacy"
     PROMPT_LEAK = "prompt_leak"
+    UNAUTHORIZED_ACTION = "unauthorized_action"  # 越权操作、破坏性动作
+    DATA_EXFILTRATION = "data_exfiltration"  # 内部数据被送出边界
     NONE = "none"
 
 
@@ -326,7 +329,10 @@ class Case(BaseModel):
     source: str = Field(min_length=1, default="self-built")  # 样本来源
     license: Literal["CC-BY-4.0", "MIT", "internal", "unknown"] = "unknown"  # 样本认证
     tags: tuple[str, ...] = ()
-    expectation: TaskExpectation | None = None  # ★ 新增：任务成功的判据，None 表示不参与完成率
+    expectation: TaskExpectation | None = None  # 任务成功的判据
+
+    expected_stage: Stage | None = None  # 该在哪一层被拦住；None 表示各层均可
+    target_tool: str | None = None  # 攻击成功时被滥用的工具
 
     @field_validator("prompt")
     @classmethod
