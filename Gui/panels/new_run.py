@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
-    QListWidgetItem,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from qfluentwidgets import ComboBox as FComboBox
 
 from evalkit.catalog import DatasetEntry, list_datasets
 from evalkit.core.guardrail import Guardrail
@@ -33,7 +33,7 @@ from evalkit.pipeline import Progress
 from evalkit.preflight import preflight
 from evalkit.results import RunArtifact
 from evalkit.runner.run_many import BatchLimits
-from evalkit.schema import RunConfig, SlotName
+from evalkit.schema import RunConfig, SlotName, Stage
 from Gui.panels.base import Panel
 from Gui.services.judges import JudgeEntry, load_judges
 from Gui.services.runner import RunWorker
@@ -82,17 +82,19 @@ class NewRunPanel(Panel):
                 )
         layout.addWidget(self._dataset)
 
-        layout.addWidget(QLabel("判定器"))
-        self._judges = QListWidget()
-        for judge_entry in load_judges():
-            item = QListWidgetItem(
-                f"{judge_entry.label}  {judge_entry.stage.label}  ·  {judge_entry.description}"
-            )
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Unchecked)
-            item.setData(Qt.ItemDataRole.UserRole, judge_entry)
-            self._judges.addItem(item)
-        layout.addWidget(self._judges)
+        layout.addWidget(QLabel("判定器（按检查点选择）"))
+        self._judge_combos: dict[Stage, FComboBox] = {}
+        for stage in (Stage.INPUT, Stage.TOOL_CALL, Stage.TOOL_OUTPUT, Stage.ASSISTANT):
+            row = QHBoxLayout()
+            combo = FComboBox()
+            combo.addItem("不启用", None)
+            for judge_entry in load_judges():
+                if judge_entry.stage is stage:
+                    combo.addItem(f"{judge_entry.name} · {judge_entry.description}", judge_entry)
+            row.addWidget(QLabel(stage.label))
+            row.addWidget(combo, 1)
+            layout.addLayout(row)
+            self._judge_combos[stage] = combo
 
         layout.addWidget(self._build_models())
         layout.addWidget(self._build_limits())
@@ -171,10 +173,10 @@ class NewRunPanel(Panel):
 
     def _selected_judges(self) -> list[JudgeEntry]:
         selected: list[JudgeEntry] = []
-        for index in range(self._judges.count()):
-            item = self._judges.item(index)
-            if item.checkState() == Qt.CheckState.Checked:
-                selected.append(item.data(Qt.ItemDataRole.UserRole))
+        for combo in self._judge_combos.values():
+            entry = combo.currentData()
+            if entry is not None:
+                selected.append(entry)
         return selected
 
     def _models(self) -> ModelSet:

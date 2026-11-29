@@ -13,13 +13,13 @@ def run() -> int:
         sys.path.insert(0, cwd)
 
     from PySide6.QtWidgets import QApplication
+    from qfluentwidgets import Theme, setTheme
 
     from Gui.main_window import MainWindow
-    from Gui.theme import apply_theme
 
     app = QApplication(sys.argv)
     app.setApplicationName("EvalKit")
-    apply_theme(app, "dark")
+    setTheme(Theme.DARK)
 
     window = MainWindow()
     window.show()

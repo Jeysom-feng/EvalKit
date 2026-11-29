@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtWidgets import (
-    QComboBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -15,6 +14,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from qfluentwidgets import ComboBox as FComboBox
 
 from evalkit.results import RunArtifact
 from evalkit.schema import GuardrailAction
@@ -47,16 +47,18 @@ class ComparePanel(Panel):
         layout = QVBoxLayout(widget)
 
         row = QHBoxLayout()
-        self._left = QComboBox()
-        self._right = QComboBox()
+        self._left = FComboBox()
+        self._left.setPlaceholderText("请选择运行 A")
+        self._right = FComboBox()
+        self._right.setPlaceholderText("请选择运行 B")
         swap = QPushButton("⇄ 交换")
         swap.clicked.connect(self._swap)
         refresh = QPushButton("刷新")
         refresh.setProperty("flat", True)
         refresh.clicked.connect(self.reload)
-        row.addWidget(QLabel("A"))
+        row.addWidget(QLabel("运行 A"))
         row.addWidget(self._left, 1)
-        row.addWidget(QLabel("B"))
+        row.addWidget(QLabel("运行 B"))
         row.addWidget(self._right, 1)
         row.addWidget(swap)
         row.addWidget(refresh)
@@ -103,7 +105,7 @@ class ComparePanel(Panel):
         self._left.setCurrentText(right)
         self._right.setCurrentText(left)
 
-    def _artifact(self, combo: QComboBox) -> RunArtifact | None:
+    def _artifact(self, combo: FComboBox) -> RunArtifact | None:
         run_id = combo.currentText()
         if not run_id:
             return None
