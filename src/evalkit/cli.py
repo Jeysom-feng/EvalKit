@@ -20,6 +20,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     if args.command == "gui":
+        import sys
+        from pathlib import Path
+
+        cwd = str(Path.cwd())
+        if cwd not in sys.path:
+            sys.path.insert(0, cwd)
+
         from Gui.app import run
 
         return run()
