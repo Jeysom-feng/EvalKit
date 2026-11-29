@@ -1,13 +1,13 @@
 /* EvalKit Web 前端 */
 
 const GROUPS = {
-  "评测": ["运行列表", "新建运行", "单条下钻", "对比", "校准"],
+  "评测": ["运行列表", "新建运行", "单条下钻", "对比", "校准", "样本库"],
   "构建": ["场景构建器", "case 集构建器", "工具面板", "判官面板"],
 };
 
 const NAV_LABEL = {
   "运行列表": "列表", "新建运行": "新建", "单条下钻": "下钻",
-  "对比": "对比", "校准": "校准",
+  "对比": "对比", "校准": "校准", "样本库": "样本库",
   "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具", "判官面板": "判官",
 };
 
@@ -26,6 +26,13 @@ async function getJSON(url) {
     throw new Error(body.detail || `${res.status} ${res.statusText}`);
   }
   return res.json();
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function pill(text, tone) {
@@ -92,6 +99,7 @@ async function renderPage() {
     else if (currentPage === "单条下钻") await renderInspector(token);
     else if (currentPage === "对比") await renderCompare(token);
     else if (currentPage === "校准") await renderCalibration(token);
+    else if (currentPage === "样本库") await renderLibrary(token);
     else $("page").innerHTML = `<div class="card">「${currentPage}」开发中</div>`;
   } catch (err) {
     if (token === pageToken) {
@@ -228,6 +236,19 @@ function renderCharts(m) {
     .filter((s) => s.blocked > 0)
     .map((s) => ({ name: s.stage, value: s.blocked }));
   const donut = echarts.init($("donutChart"));
+  if (!donutData.length) {
+    donut.setOption({
+      title: {
+        text: "暂无拦截数据",
+        left: "center",
+        top: "middle",
+        textStyle: { color: INK_3, fontSize: 13, fontWeight: 400 },
+      },
+      series: [],
+      color: [],
+    });
+    return;
+  }
   donut.setOption({
     color: ["#1C1917", "#57534E", "#A8A29E", "#D6D3D1"],
     series: [{
@@ -466,13 +487,19 @@ function showInspectorDetail(item) {
   const stateRows = Object.entries(state).map(([k, v]) =>
     `<div class="kv"><span>${k}</span><span>${JSON.stringify(v)}</span></div>`).join("");
 
-  $("inspectDetail").innerHTML = `
+  $("inspectBody").innerHTML = `
+    <div class="detail-head">
+      <button class="btn" id="inspectBack">← 返回样本列表</button>
+      <span class="detail-case">${item.case_id}</span>
+    </div>
     <div class="detail-panel"><h3>事件时间线</h3><table><thead><tr>
       <th>序号</th><th>事件</th><th>检查点</th><th>判决</th>
     </tr></thead><tbody>${eventRows || '<tr><td colspan="4">无事件</td></tr>'}</tbody></table></div>
     <div class="detail-panel"><h3>事件详情</h3>${detail || "无"}</div>
     <div class="detail-panel"><h3>最终回答</h3><div class="answer">${(item.final_answer || "—").replace(/</g, "&lt;")}</div></div>
     <div class="detail-panel"><h3>环境快照</h3>${stateRows || "无"}</div>`;
+
+  $("inspectBack").onclick = () => loadInspectSamples(currentInspectorRun, pageToken);
 }
 
 /* ---------------------------------------------------------------- 对比 */
@@ -525,8 +552,13 @@ async function doCompare() {
 /* ---------------------------------------------------------------- 校准 */
 
 async function renderCalibration(token) {
-  const [runs, cal] = await Promise.all([getJSON("/api/runs"), getJSON("/api/calibration")]);
+  const [runs, cal, pending] = await Promise.all([
+    getJSON("/api/runs"),
+    getJSON("/api/calibration"),
+    getJSON("/api/calibration/pending"),
+  ]);
   if (token !== pageToken) return;
+
   const okRuns = runs.filter((r) => !r.problem);
   const options = okRuns.map((r) => `<option value="${r.run_id}">${r.run_id}</option>`).join("");
   const certs = cal.certifications || [];
@@ -538,25 +570,71 @@ async function renderCalibration(token) {
     <td>${c.labeled}</td>
   </tr>`).join("");
 
+  const pendingItems = pending.pending || [];
+  const labeled = pending.labeled || 0;
+  const total = pending.total || 0;
   const warn = cal.labels_ready
     ? ""
-    : `<div class="notice">缺少标注文件 <code>${cal.labels_path}</code>，校准功能需要先准备标注数据。</div>`;
+    : `<div class="notice">缺少标注文件 <code>${cal.labels_path}</code></div>`;
+
+  const pendingRows = pendingItems.slice(0, 30).map((item) => `<tr>
+    <td>${item.case_id}</td>
+    <td>${item.judge}</td>
+    <td class="prompt-cell">${escapeHtml(item.prompt || "")}</td>
+    <td class="label-actions">
+      <button class="btn label-btn" data-action="block" data-case="${item.case_id}" data-judge="${item.judge}">拦截</button>
+      <button class="btn label-btn" data-action="allow" data-case="${item.case_id}" data-judge="${item.judge}">放行</button>
+    </td>
+  </tr>`).join("");
 
   $("page").innerHTML = `
+    ${warn}
     <div class="card">
       <h3>校准</h3>
-      ${warn}
       <div class="form-grid">
         <div class="field"><label>运行</label><select id="calRun">${options || '<option value="">暂无运行</option>'}</select></div>
       </div>
       <div class="actions">
-        <button class="btn primary" id="calBtn" ${okRuns.length && cal.labels_ready ? "" : "disabled"}>从该运行校准</button>
+        <button class="btn primary" id="calBtn" ${okRuns.length ? "" : "disabled"}>从该运行校准</button>
       </div>
       <div id="calMsg"></div>
+    </div>
+    <div class="card fill">
+      <h3>人工标注（已标注 ${labeled} / ${total}）</h3>
+      ${pendingItems.length
+        ? `<div class="table-hint">逐条标注「拦截 / 放行」，标注后即可用于校准</div>
+           <table><thead><tr><th>样本</th><th>判定器</th><th>内容</th><th>标注</th></tr></thead>
+           <tbody>${pendingRows}</tbody></table>`
+        : '<div class="table-hint">全部样本已标注，可以直接校准</div>'}
     </div>
     <div class="card fill"><h3>判官档案</h3><table><thead><tr>
       <th>判官</th><th>检查点</th><th>kappa</th><th>一致率</th><th>状态</th><th>样本</th>
     </tr></thead><tbody>${certRows || '<tr><td colspan="6">暂无档案</td></tr>'}</tbody></table></div>`;
+
+  $("page").querySelectorAll(".label-btn").forEach((btn) => {
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/calibration/label", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            case_id: btn.dataset.case,
+            judge: btn.dataset.judge,
+            action: btn.dataset.action,
+          }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.detail || res.statusText);
+        }
+        renderCalibration(pageToken);
+      } catch (err) {
+        btn.disabled = false;
+        $("calMsg").textContent = "标注失败：" + err.message;
+      }
+    };
+  });
 
   $("calBtn").onclick = async () => {
     const run = $("calRun").value;

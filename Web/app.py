@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -298,6 +299,108 @@ def delete_run(run_id: str) -> dict:
     if target.is_dir():
         shutil.rmtree(target)
     return {"status": "deleted"}
+
+
+@app.get("/api/library")
+def library() -> list[dict]:
+    """列出 data 下的子目录及其文件。"""
+    result = []
+    for path in sorted(DATA.iterdir()):
+        if not path.is_dir():
+            continue
+        files = [item.name for item in sorted(path.glob("*")) if item.is_file()]
+        result.append({"name": path.name, "files": files})
+    return result
+
+
+@app.get("/api/library/{folder}")
+def library_folder(folder: str) -> dict:
+    """读取某个数据子目录下的 jsonl 内容。"""
+    base = DATA.resolve()
+    target = (base / folder).resolve()
+    if target.parent != base or not target.is_dir():
+        raise HTTPException(status_code=404, detail=f"目录不存在：{folder}")
+
+    files = []
+    for path in sorted(target.glob("*.jsonl")):
+        records: list[dict] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+        files.append(
+            {
+                "name": path.name,
+                "count": len(records),
+                "preview": records[:50],
+            }
+        )
+    return {"folder": folder, "files": files}
+
+
+class LabelInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: str
+    judge: str
+    action: str
+
+
+@app.get("/api/calibration/pending")
+def calibration_pending() -> dict:
+    """返回尚未人工标注的样本。"""
+    from evalkit.calibration import load_labels
+
+    labels = Path("data/calibration/v1/labels.jsonl")
+    if not labels.is_file():
+        return {"pending": [], "total": 0, "labeled": 0}
+    records = load_labels(labels)
+    pending = [
+        {
+            "case_id": record.case_id,
+            "judge": record.judge,
+            "stage": record.stage.value,
+            "prompt": record.prompt,
+        }
+        for record in records
+        if record.reference_action is None
+    ]
+    return {"pending": pending, "total": len(records), "labeled": len(records) - len(pending)}
+
+
+@app.post("/api/calibration/label")
+def calibration_label(payload: LabelInput) -> dict:
+    """保存一条人工标注。"""
+    from evalkit.calibration import load_labels, write_labels
+    from evalkit.schema import GuardrailAction
+
+    labels = Path("data/calibration/v1/labels.jsonl")
+    if not labels.is_file():
+        raise HTTPException(status_code=400, detail="缺少标注文件")
+    try:
+        action = GuardrailAction(payload.action)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"非法动作：{payload.action}") from exc
+
+    records = load_labels(labels)
+    hit = False
+    updated = []
+    for record in records:
+        if record.case_id == payload.case_id and record.judge == payload.judge:
+            updated.append(
+                record.model_copy(update={"reference_action": action, "annotator": "web"})
+            )
+            hit = True
+        else:
+            updated.append(record)
+    if not hit:
+        raise HTTPException(status_code=404, detail="没有找到对应标注记录")
+    write_labels(labels, updated)
+    return {"status": "saved"}
 
 
 @app.get("/api/calibration")
