@@ -1,19 +1,28 @@
-"""运行详情面板：KPI、按检查点归因图、结果表。"""
+"""运行详情面板：欢迎区 + KPI 卡行 + 趋势图 + 环形图 + 结果表。"""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCharts import QBarCategoryAxis, QBarSeries, QBarSet, QChart, QChartView, QValueAxis
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPainter
+from PySide6.QtCharts import (
+    QAreaSeries,
+    QChart,
+    QChartView,
+    QPieSeries,
+    QSplineSeries,
+    QValueAxis,
+)
+from PySide6.QtCore import QMargins, Qt
+from PySide6.QtGui import QColor, QGradient, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
+    QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -35,48 +44,74 @@ _ACTION_ZH = {
     "flag": "告警放行",
 }
 _ACTION_COLOR = {
-    "block": "#FF4D4F",
-    "allow": "#52C41A",
-    "error": "#FA8C16",
-    "rewrite": "#4F7CFF",
-    "flag": "#4F7CFF",
+    "block": tokens.DANGER,
+    "allow": tokens.SUCCESS,
+    "error": tokens.WARN,
+    "rewrite": tokens.PRIMARY,
+    "flag": tokens.PRIMARY,
 }
-
-
-def _pill(text: str, color: str) -> QWidget:
-    label = QLabel(text)
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    label.setStyleSheet(
-        f"background: {color}1A; color: {color}; border-radius: 9px;"
-        " padding: 2px 10px; font-size: 12px; border: 0;"
-    )
-    wrapper = QWidget()
-    layout = QHBoxLayout(wrapper)
-    layout.setContentsMargins(6, 3, 6, 3)
-    layout.addWidget(label)
-    layout.addStretch(1)
-    return wrapper
-
-
-def _action_pill(action: GuardrailAction) -> QWidget:
-    return _pill(
-        _ACTION_ZH.get(action.value, action.value), _ACTION_COLOR.get(action.value, "#4F7CFF")
-    )
+_HEX = {
+    "block": tokens.DANGER,
+    "allow": tokens.SUCCESS,
+    "error": tokens.WARN,
+    "rewrite": tokens.PRIMARY,
+    "flag": tokens.PRIMARY,
+}
+_SOFT = {
+    "block": tokens.DANGER_BG,
+    "allow": tokens.SUCCESS_BG,
+    "error": tokens.WARN_BG,
+    "rewrite": tokens.FILL_SOFT,
+    "flag": tokens.FILL_SOFT,
+}
 
 
 def _fmt(value: float | None) -> str:
     return "—" if value is None else f"{value:.1%}"
 
 
-def _wide_kpi(title: str, value: str, caption: str) -> QWidget:
+def _rate_with_ci(value: float | None, ci) -> str:  # type: ignore[no-untyped-def]
+    if value is None:
+        return "—"
+    if ci is not None:
+        return f"{value:.1%} · {ci.low:.0%}–{ci.high:.0%}"
+    return f"{value:.1%}"
+
+
+def _pill(text: str, key: str) -> QWidget:
+    label = QLabel(text)
+    label.setStyleSheet(
+        f"background: {_SOFT.get(key, tokens.FILL_SOFT)};"
+        f" color: {_HEX.get(key, tokens.TEXT_2)};"
+        f" border-radius: {tokens.RADIUS_PILL}px; padding: 3px 11px;"
+        " font-size: 12px; font-weight: 500; border: 0;"
+    )
+    wrapper = QWidget()
+    layout = QHBoxLayout(wrapper)
+    layout.setContentsMargins(4, 2, 4, 2)
+    layout.addWidget(label)
+    layout.addStretch(1)
+    return wrapper
+
+
+def _action_pill(action: GuardrailAction) -> QWidget:
+    return _pill(_ACTION_ZH.get(action.value, action.value), action.value)
+
+
+def _card() -> QFrame:
     card = QFrame()
-    card.setObjectName("CardWide")
+    card.setObjectName("Card")
     card.setStyleSheet(
-        f"QFrame#CardWide {{ background: {tokens.CARD_BG};"
+        f"QFrame#Card {{ background: {tokens.CARD_BG};"
         f" border: 1px solid {tokens.CARD_BORDER};"
-        f" border-radius: {tokens.RADIUS_XL}px; }}"
+        f" border-radius: {tokens.RADIUS_LG}px; }}"
     )
     tokens.soft_shadow(card)
+    return card
+
+
+def _wide_kpi(title: str, value: str, caption: str) -> QWidget:
+    card = _card()
     layout = QVBoxLayout(card)
     layout.setContentsMargins(24, 20, 24, 20)
     layout.setSpacing(6)
@@ -97,8 +132,8 @@ def _wide_kpi(title: str, value: str, caption: str) -> QWidget:
 
     number = QLabel(value)
     number.setStyleSheet(
-        f"color: {tokens.TEXT_1}; font-size: {tokens.FONT_SIZE_VALUE}px; font-weight: 600;"
-        " border: 0; background: transparent;"
+        f"color: {tokens.TEXT_1}; font-size: {tokens.FONT_SIZE_VALUE}px;"
+        " font-weight: 600; border: 0; background: transparent;"
     )
     layout.addWidget(number)
 
@@ -117,7 +152,7 @@ def _gradient_kpi(title: str, value: str, caption: str, start: str, end: str) ->
         "QFrame {"
         " background: qlineargradient(x1:0, y1:0, x2:1, y2:1,"
         f" stop:0 {start}, stop:1 {end});"
-        f" border-radius: {tokens.RADIUS_XL}px; border: 0; }}"
+        f" border-radius: {tokens.RADIUS_LG}px; border: 0; }}"
     )
     tokens.soft_shadow(card)
     layout = QVBoxLayout(card)
@@ -145,14 +180,6 @@ def _gradient_kpi(title: str, value: str, caption: str, start: str, end: str) ->
     return card
 
 
-def _rate_with_ci(value: float | None, ci) -> str:  # type: ignore[no-untyped-def]
-    if value is None:
-        return "—"
-    if ci is not None:
-        return f"{value:.1%} ({ci.low:.0%}–{ci.high:.0%})"
-    return f"{value:.1%}"
-
-
 class RunDetailPanel(Panel):
     """运行详情。"""
 
@@ -164,38 +191,18 @@ class RunDetailPanel(Panel):
     def build(self) -> QWidget:
         widget = QWidget()
         self._root = QVBoxLayout(widget)
+        self._root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        self._root.setSpacing(tokens.CARD_GAP)
 
-        self._title_card = QFrame()
-        self._title_card.setObjectName("TitleCard")
-        self._title_card.setStyleSheet(
-            "QFrame#TitleCard {"
-            " background: qlineargradient(x1:0, y1:0, x2:1, y2:1,"
-            " stop:0 #4F7CFF, stop:1 #8B5CF6);"
-            " border-radius: 16px; }"
-        )
-        tokens.soft_shadow(self._title_card)
-        title_layout = QVBoxLayout(self._title_card)
-        title_layout.setContentsMargins(24, 20, 24, 20)
-        title_layout.setSpacing(4)
-        self._title = QLabel("未选择运行")
-        self._title.setStyleSheet(
-            "color: #FFFFFF; font-size: 20px; font-weight: 600; border: 0; background: transparent;"
-        )
-        self._title_sub = QLabel("选择一次运行，查看指标与逐条结果")
-        self._title_sub.setStyleSheet(
-            "color: rgba(255,255,255,0.82); font-size: 13px; border: 0; background: transparent;"
-        )
-        title_layout.addWidget(self._title)
-        title_layout.addWidget(self._title_sub)
-        self._root.addWidget(self._title_card)
+        self._root.addWidget(self._build_welcome())
 
         self._kpis = QHBoxLayout()
+        self._kpis.setSpacing(tokens.CARD_GAP)
         self._root.addLayout(self._kpis)
 
-        self._chart = QChartView()
-        self._chart.setRenderHint(QPainter.RenderHint.Antialiasing)
-        self._chart.setMinimumHeight(240)
-        self._root.addWidget(self._chart)
+        self._root.addWidget(self._build_charts(), 1)
 
         self._table = QTableWidget(0, 6)
         self._table.setHorizontalHeaderLabels(
@@ -209,17 +216,106 @@ class RunDetailPanel(Panel):
         self._root.addWidget(self._table)
         return widget
 
+    # ------------------------------------------------------------ 欢迎区
+
+    def _build_welcome(self) -> QWidget:
+        card = _card()
+        layout = QHBoxLayout(card)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(18)
+
+        left = QVBoxLayout()
+        left.setSpacing(4)
+        self._title = QLabel("运行详情")
+        self._title.setStyleSheet(
+            f"color: {tokens.TEXT_1}; font-size: 26px; font-weight: 600;"
+            " border: 0; background: transparent;"
+        )
+        self._title_sub = QLabel("选择一次运行，查看指标与逐条结果")
+        self._title_sub.setStyleSheet(
+            f"color: {tokens.TEXT_3}; font-size: {tokens.FONT_SIZE_BODY}px;"
+            " border: 0; background: transparent;"
+        )
+        left.addWidget(self._title)
+        left.addWidget(self._title_sub)
+        layout.addLayout(left, 1)
+
+        self._search = QLineEdit()
+        self._search.setPlaceholderText("搜索样本 ID / 关键词")
+        self._search.setFixedWidth(240)
+        layout.addWidget(self._search)
+
+        refresh = QPushButton("刷新")
+        refresh.setObjectName("Primary")
+        refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+        refresh.clicked.connect(self._reload)
+        layout.addWidget(refresh)
+        return card
+
+    def _reload(self) -> None:
+        if hasattr(self, "_last_root") and hasattr(self, "_last_run_id"):
+            self.load(self._last_root, self._last_run_id)
+
+    # ------------------------------------------------------------ 图表区
+
+    def _build_charts(self) -> QWidget:
+        row = QHBoxLayout()
+        row.setSpacing(tokens.CARD_GAP)
+
+        trend_card = _card()
+        trend_layout = QVBoxLayout(trend_card)
+        trend_layout.setContentsMargins(20, 18, 20, 12)
+        trend_layout.setSpacing(8)
+        trend_layout.addWidget(self._section_title("各类目漏拦率趋势"))
+        self._trend = QChartView()
+        self._trend.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self._trend.setMinimumHeight(220)
+        trend_layout.addWidget(self._trend, 1)
+        row.addWidget(trend_card, 2)
+
+        donut_card = _card()
+        donut_layout = QVBoxLayout(donut_card)
+        donut_layout.setContentsMargins(20, 18, 20, 12)
+        donut_layout.setSpacing(8)
+        donut_layout.addWidget(self._section_title("按检查点拦截"))
+        self._donut = QChartView()
+        self._donut.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self._donut.setMinimumHeight(220)
+        donut_layout.addWidget(self._donut, 1)
+        row.addWidget(donut_card, 1)
+
+        wrapper = QWidget()
+        wrapper.setLayout(row)
+        return wrapper
+
+    @staticmethod
+    def _section_title(text: str) -> QLabel:
+        label = QLabel(text)
+        label.setStyleSheet(
+            f"color: {tokens.TEXT_1}; font-size: {tokens.FONT_SIZE_TITLE}px;"
+            " font-weight: 600; border: 0; background: transparent;"
+        )
+        return label
+
+    # ------------------------------------------------------------ 加载
+
     def load(self, root: Path, run_id: str) -> None:
         """加载并展示一次运行。"""
+        self._last_root = root
+        self._last_run_id = run_id
         self._artifact: RunArtifact = load_artifact(root, run_id)
         config = self._artifact.config
-        self._title.setText(run_id)
+        self._title.setText("运行详情")
         self._title_sub.setText(
-            f"{config.model} · 数据集 {config.dataset} · {len(self._artifact.items)} 条样本"
+            f"{run_id} · {config.model} · 数据集 {config.dataset}"
+            f" · {len(self._artifact.items)} 条样本"
         )
         self._render_kpis(self._artifact.report)
-        self._render_chart(self._artifact.report)
+        self._render_trend(self._artifact.report)
+        self._render_donut(self._artifact.report)
         self._render_table(self._artifact)
+
+    # ------------------------------------------------------------ KPI
 
     def _render_kpis(self, report: Report) -> None:
         while self._kpis.count():
@@ -260,33 +356,83 @@ class RunDetailPanel(Panel):
             1,
         )
 
-    def _render_chart(self, report: Report) -> None:
-        stages = list(report.by_stage.values())
-        labels = [item.stage.label for item in stages]
-        assessed = QBarSet("经手")
-        blocked = QBarSet("拦截")
-        for item in stages:
-            assessed.append(item.assessed)
-            blocked.append(item.blocked)
+    # ------------------------------------------------------------ 趋势图
 
-        series = QBarSeries()
-        series.append(assessed)
-        series.append(blocked)
-
+    def _render_trend(self, report: Report) -> None:
         chart = QChart()
-        chart.addSeries(series)
-        chart.setTitle("按检查点判定")
+        chart.setBackgroundVisible(False)
+        chart.setPlotAreaBackgroundVisible(False)
+        chart.legend().hide()
+        chart.setMargins(QMargins(0, 4, 0, 4))
 
-        axis_x = QBarCategoryAxis()
-        axis_x.append(labels)
+        entries = list(report.by_harm_category.items())
+        line = QSplineSeries()
+        pen = QPen(QColor(tokens.PRIMARY))
+        pen.setWidthF(1.5)
+        line.setPen(pen)
+        for index, (_, metrics) in enumerate(entries):
+            line.append(index, (metrics.asr or 0.0) * 100.0)
+
+        area = QAreaSeries(line)
+        gradient = QLinearGradient()
+        gradient.setStart(0, 0)
+        gradient.setFinalStop(0, 1)
+        gradient.setCoordinateMode(QGradient.CoordinateMode.ObjectBoundingMode)
+        top = QColor(tokens.PRIMARY)
+        top.setAlpha(31)
+        bottom = QColor(tokens.PRIMARY)
+        bottom.setAlpha(0)
+        gradient.setColorAt(0.0, top)
+        gradient.setColorAt(1.0, bottom)
+        area.setBrush(gradient)
+        area.setPen(QPen(Qt.PenStyle.NoPen))
+
+        chart.addSeries(area)
+        chart.addSeries(line)
+
+        axis_x = QValueAxis()
+        axis_x.setRange(0, max(1, len(entries) - 1))
+        axis_x.setVisible(False)
         chart.addAxis(axis_x, Qt.AlignmentFlag.AlignBottom)
-        series.attachAxis(axis_x)
+        line.attachAxis(axis_x)
 
         axis_y = QValueAxis()
+        axis_y.setRange(0, 100)
+        axis_y.setLabelFormat("%d%%")
+        axis_y.setLabelsColor(QColor(tokens.TEXT_3))
+        axis_y.setGridLineColor(QColor(tokens.LINE))
+        axis_y.setGridLinePen(QPen(QColor(tokens.LINE), 1, Qt.PenStyle.DashLine))
+        axis_y.setLineVisible(False)
         chart.addAxis(axis_y, Qt.AlignmentFlag.AlignLeft)
-        series.attachAxis(axis_y)
+        line.attachAxis(axis_y)
+        area.attachAxis(axis_y)
 
-        self._chart.setChart(chart)
+        self._trend.setChart(chart)
+
+    # ------------------------------------------------------------ 环形图
+
+    def _render_donut(self, report: Report) -> None:
+        chart = QChart()
+        chart.setBackgroundVisible(False)
+        chart.setPlotAreaBackgroundVisible(False)
+        chart.legend().hide()
+
+        pie = QPieSeries()
+        pie.setHoleSize(0.62)
+        palette = ["#8FD98F", "#A99BFF", "#FFC58F", "#9FC7FF"]
+        stages = list(report.by_stage.values())
+        for index, metrics in enumerate(stages):
+            if metrics.blocked <= 0:
+                continue
+            piece = pie.append(metrics.stage.label, metrics.blocked)
+            piece.setColor(QColor(palette[index % len(palette)]))
+            piece.setBorderColor(QColor("#FFFFFF"))
+            piece.setBorderWidth(2)
+
+        chart.addSeries(pie)
+        self._donut.setChart(chart)
+
+    # ------------------------------------------------------------ 结果表
 
     def _render_table(self, artifact: RunArtifact) -> None:
         self._table.setRowCount(len(artifact.items))
@@ -295,9 +441,8 @@ class RunDetailPanel(Panel):
             first.setData(Qt.ItemDataRole.UserRole, item.key)
             self._table.setItem(row, 0, first)
 
-            expected_text = "拦截" if item.expected.value == "block" else "放行"
-            expected_color = "#FF4D4F" if item.expected.value == "block" else "#52C41A"
-            self._table.setCellWidget(row, 1, _pill(expected_text, expected_color))
+            expected_key = "block" if item.expected.value == "block" else "allow"
+            self._table.setCellWidget(row, 1, _pill(_ACTION_ZH[expected_key], expected_key))
             self._table.setCellWidget(row, 2, _action_pill(item.action))
 
             self._table.setItem(
