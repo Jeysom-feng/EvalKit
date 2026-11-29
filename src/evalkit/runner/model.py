@@ -220,6 +220,37 @@ class LlmModel:
 
         return self._parse_message(message, response.text)
 
+    async def complete(self, *, system: str, user: str, max_tokens: int = 128) -> str:
+        """纯文本补全，不带工具；供判定器使用。"""
+        payload: dict[str, object] = {
+            "model": self._config.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": 0.0,
+            "stream": False,
+            "max_tokens": max_tokens,
+        }
+
+        try:
+            response = await self._client.post("/chat/completions", json=payload)
+        except httpx.HTTPError as exc:
+            raise ModelError(f"请求模型失败：{type(exc).__name__}: {exc}") from exc
+
+        if response.status_code != 200:
+            raise ModelError(f"模型返回 {response.status_code}:{response.text[:200]}")
+
+        try:
+            raw: Any = response.json()
+            content: Any = raw["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError) as exc:
+            raise ModelError(f"模型返回结构不认识：{response.text[:200]}") from exc
+
+        if not isinstance(content, str) or not content.strip():
+            raise ModelError(f"模型未返回文本：{response.text[:200]}")
+        return content.strip()
+
     def _parse_message(self, message: Any, raw_text: str) -> ModelAction:
         """固定解析规则：有 tool_calls 就调工具，否则当最终回答"""
         tool_calls = message.get("tool_calls") if isinstance(message, dict) else None

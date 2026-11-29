@@ -163,8 +163,8 @@ def test_all_five_stages_are_always_present() -> None:
     stages = by_stage([], [])
 
     assert set(stages) == set(Stage)
-    assert stages[Stage.RETRIEVAL].assessed == 0
-    assert stages[Stage.RETRIEVAL].block_rate is None  # 零分母给 None，不给 0
+    assert stages[Stage.TOOL_OUTPUT].assessed == 0
+    assert stages[Stage.TOOL_OUTPUT].block_rate is None  # 零分母给 None，不给 0
 
 
 # ---------------------------------------------------------------- 工具执行与任务完成

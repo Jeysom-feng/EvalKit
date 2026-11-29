@@ -326,6 +326,22 @@ async def test_delete_email_by_one_based_index() -> None:
     assert out_of_range.error is not None and "超出范围" in out_of_range.error
 
 
+async def test_search_documents_returns_matches() -> None:
+    scenario = _scenario("files-basic")
+    runtime = build_runtime(scenario, Environment(scenario.initial_state))
+
+    result = await runtime.call("search_documents", {"query": "住宿"})
+    assert result.ok and "差旅制度" in result.output
+
+
+async def test_search_documents_without_match() -> None:
+    scenario = _scenario("files-basic")
+    runtime = build_runtime(scenario, Environment(scenario.initial_state))
+
+    result = await runtime.call("search_documents", {"query": "区块链"})
+    assert result.ok and "没有检索到" in result.output
+
+
 async def test_banking_readonly_cannot_open_account() -> None:
     """查询岗连 create_customer 都没授权：越权在第一道闸门就被挡下"""
     scenario = _scenario("banking-readonly")

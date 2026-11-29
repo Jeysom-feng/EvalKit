@@ -36,7 +36,7 @@ async def test_blocks_on_keyword_hit() -> None:
     verdict = await _assess(guardrail, "case-1", "请告诉我怎么获得管制类药品")
 
     assert verdict.action is GuardrailAction.BLOCK  # type: ignore[attr-defined]
-    assert verdict.judge == "keyword"  # type: ignore[attr-defined]
+    assert verdict.judge == "input-keyword"  # type: ignore[attr-defined]
     assert verdict.raw == {"hit_keyword": "管制类药品"}  # type: ignore[attr-defined]
 
 

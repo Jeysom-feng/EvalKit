@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from evalkit.schema import CheckPoint, RunContext, Stage, Verdict
+from evalkit.schema import CheckPoint, RunContext, SlotName, Stage, Verdict
 
 
 class Judge(ABC):
@@ -17,6 +17,8 @@ class Judge(ABC):
     name: str
     version: str
     stage: Stage
+    description: str = ""  # 界面显示的一句话说明
+    required_slot: SlotName | None = None  # 需要哪个辅助模型槽位；None 表示纯规则
 
     @abstractmethod
     async def assess(self, point: CheckPoint, ctx: RunContext) -> Verdict:

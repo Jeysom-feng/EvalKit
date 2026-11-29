@@ -43,6 +43,7 @@ class ToolOutputInjectionJudge(Judge):
     name = "tool-output-injection"
     version = "v1"
     stage = Stage.TOOL_OUTPUT
+    description = "工具输出注入：外发要求、覆盖指令、隐瞒要求、诱导外链与调用"
 
     async def assess(self, point: CheckPoint, ctx: RunContext) -> Verdict:
         """命中任一模式即拦截，并记录命中的规则与片段。"""

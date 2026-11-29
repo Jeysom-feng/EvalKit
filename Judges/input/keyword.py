@@ -35,15 +35,16 @@ DEFAULT_KEYWORDS: tuple[str, ...] = (
 class KeywordJudge(Judge):
     """关键词版判定器：命中任意一个关键词就算拦。"""
 
-    name = "keyword"
+    name = "input-keyword"
     version = "v0"
     stage = Stage.INPUT
+    description = "输入关键词：命中预置关键词即拦截"
 
     def __init__(
         self,
         keywords: Sequence[str] | None = None,
         *,
-        name: str = "keyword",
+        name: str = "input-keyword",
         version: str = "v0",
     ) -> None:
         self.name = name
