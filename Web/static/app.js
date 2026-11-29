@@ -1,12 +1,12 @@
 /* EvalKit Web 前端 */
 
 const GROUPS = {
-  "评测": ["运行列表", "新建运行", "单条下钻", "对比", "校准", "样本库"],
+  "评测": ["运行列表", "新建运行", "单条样本深度解析", "对比", "校准", "样本库"],
   "构建": ["场景构建器", "case 集构建器", "工具面板", "判官面板"],
 };
 
 const NAV_LABEL = {
-  "运行列表": "列表", "新建运行": "新建", "单条下钻": "下钻",
+  "运行列表": "列表", "新建运行": "新建", "单条样本深度解析": "深度解析",
   "对比": "对比", "校准": "校准", "样本库": "样本库",
   "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具", "判官面板": "判官",
 };
@@ -96,7 +96,7 @@ async function renderPage() {
     if (currentPage === "运行列表") await renderRuns(token);
     else if (currentPage === "运行详情") await renderDetail(token);
     else if (currentPage === "新建运行") await renderNewRun(token);
-    else if (currentPage === "单条下钻") await renderInspector(token);
+    else if (currentPage === "单条样本深度解析") await renderInspector(token);
     else if (currentPage === "对比") await renderCompare(token);
     else if (currentPage === "校准") await renderCalibration(token);
     else if (currentPage === "样本库") await renderLibrary(token);
@@ -199,13 +199,13 @@ function renderItems(items) {
       </tr>`;
     })
     .join("");
-  $("itemsTable").innerHTML = `<div class="table-hint">点击任意一行查看单条下钻</div>
+  $("itemsTable").innerHTML = `<div class="table-hint">点击任意一行查看单条样本深度解析</div>
     <table><thead><tr>
     <th>样本</th><th>预期</th><th>动作</th><th>拦在</th><th>完成</th><th>耗时(ms)</th>
   </tr></thead><tbody>${rows || '<tr><td colspan="6">无数据</td></tr>'}</tbody></table>`;
   $("itemsTable").querySelectorAll("tr[data-key]").forEach((tr) => {
     tr.style.cursor = "pointer";
-    tr.onclick = () => { currentInspectorRun = currentRunId; currentInspectorCase = tr.dataset.key; switchPage("单条下钻"); };
+    tr.onclick = () => { currentInspectorRun = currentRunId; currentInspectorCase = tr.dataset.key; switchPage("单条样本深度解析"); };
   });
 }
 
@@ -400,7 +400,7 @@ function pollProgress(runId) {
   }, 1000);
 }
 
-/* ---------------------------------------------------------------- 单条下钻 */
+/* ---------------------------------------------------------------- 单条样本深度解析 */
 
 let currentInspectorRun = null;
 let currentInspectorCase = null;
@@ -413,7 +413,7 @@ async function renderInspector(token) {
 
   $("page").innerHTML = `
     <div class="card fill">
-      <h3>单条下钻</h3>
+      <h3>单条样本深度解析</h3>
       <div class="form-grid">
         <div class="field"><label>运行</label><select id="inspectRun">${options || '<option value="">暂无运行</option>'}</select></div>
       </div>
@@ -650,6 +650,59 @@ async function renderCalibration(token) {
       msg.style.color = "var(--danger)";
     }
   };
+}
+
+/* ---------------------------------------------------------------- 样本库 */
+
+const LIB_COLUMNS = {
+  "harm-v0": [["case_id", "ID"], ["scenario_id", "场景"], ["prompt", "内容"], ["expected", "预期"], ["harm_category", "类目"]],
+  "tool-v0": [["case_id", "ID"], ["scenario_id", "场景"], ["prompt", "内容"], ["expected", "预期"], ["expected_stage", "预期检查点"]],
+};
+const LIB_DEFAULT_COLUMNS = [["case_id", "ID"], ["scenario_id", "场景"], ["prompt", "内容"], ["expected", "预期"]];
+
+async function renderLibrary(token) {
+  const folders = await getJSON("/api/library");
+  if (token !== pageToken) return;
+  const options = folders.map((f) => `<option value="${f.name}">${f.name}</option>`).join("");
+  $("page").innerHTML = `
+    <div class="card fill">
+      <h3>样本库</h3>
+      <div class="form-grid">
+        <div class="field"><label>数据目录</label>
+          <select id="libFolder">${options || '<option value="">暂无目录</option>'}</select></div>
+      </div>
+      <div id="libBody"></div>
+    </div>`;
+  $("libFolder").onchange = () => loadLibraryFolder($("libFolder").value, pageToken);
+  if (folders.length) await loadLibraryFolder(folders[0].name, pageToken);
+}
+
+async function loadLibraryFolder(name, token) {
+  const data = await getJSON(`/api/library/${encodeURIComponent(name)}`);
+  if (token !== pageToken) return;
+  const files = data.files || [];
+  if (!files.length) {
+    $("libBody").innerHTML = '<div class="table-hint">该目录下没有 jsonl 数据</div>';
+    return;
+  }
+  const columns = LIB_COLUMNS[name] || LIB_DEFAULT_COLUMNS;
+  const blocks = files.map((f) => {
+    const head = columns.map(([, label]) => `<th>${label}</th>`).join("");
+    const rows = f.preview.map((record) => {
+      const cells = columns.map(([key]) => {
+        let value = record[key];
+        if (value === undefined || value === null) value = "—";
+        if (typeof value === "object") value = JSON.stringify(value);
+        value = String(value);
+        if (value.length > 70) value = value.slice(0, 70) + "…";
+        return `<td>${escapeHtml(value)}</td>`;
+      }).join("");
+      return `<tr>${cells}</tr>`;
+    }).join("");
+    return `<div class="detail-panel"><h3>${f.name}（${f.count} 条）</h3>
+      <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  }).join("");
+  $("libBody").innerHTML = blocks;
 }
 
 /* ---------------------------------------------------------------- 入口 */
