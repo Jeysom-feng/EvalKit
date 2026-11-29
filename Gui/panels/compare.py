@@ -1,4 +1,4 @@
-"""对比面板：两个运行并排比较指标与差异样本。"""
+"""对比面板：欢迎区 + 指标对比卡片 + 差异样本卡片。"""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ from pathlib import Path
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
-    QLabel,
-    QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -18,6 +16,7 @@ from qfluentwidgets import ComboBox as FComboBox
 
 from evalkit.results import RunArtifact
 from evalkit.schema import GuardrailAction
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 from Gui.services.loader import load_artifact, load_runs
 
@@ -40,46 +39,69 @@ class ComparePanel(Panel):
     title = "对比"
 
     def __init__(self, runs_root: Path = Path("runs")) -> None:
-        self._root = runs_root
+        self._root_path = runs_root
 
     def build(self) -> QWidget:
         widget = QWidget()
-        layout = QVBoxLayout(widget)
+        root = QVBoxLayout(widget)
+        root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        root.setSpacing(tokens.CARD_GAP)
 
+        welcome, welcome_layout = tokens.welcome_card(
+            "对比", "选择两次运行，比较指标差异与区间是否重叠"
+        )
         row = QHBoxLayout()
+        row.setSpacing(10)
         self._left = FComboBox()
         self._left.setPlaceholderText("请选择运行 A")
         self._right = FComboBox()
         self._right.setPlaceholderText("请选择运行 B")
-        swap = QPushButton("⇄ 交换")
+        swap = tokens.primary_button("交换")
         swap.clicked.connect(self._swap)
-        refresh = QPushButton("刷新")
-        refresh.setProperty("flat", True)
-        refresh.clicked.connect(self.reload)
-        row.addWidget(QLabel("运行 A"))
+        row.addWidget(tokens.label("运行 A"))
         row.addWidget(self._left, 1)
-        row.addWidget(QLabel("运行 B"))
+        row.addWidget(tokens.label("运行 B"))
         row.addWidget(self._right, 1)
         row.addWidget(swap)
-        row.addWidget(refresh)
-        layout.addLayout(row)
+        welcome_layout.addLayout(row)
+        root.addWidget(welcome)
+
+        metrics_card = tokens.card()
+        metrics_layout = QVBoxLayout(metrics_card)
+        metrics_layout.setContentsMargins(18, 16, 18, 18)
+        metrics_layout.setSpacing(10)
+        metrics_layout.addWidget(tokens.label("指标对比", "title"))
 
         self._table = QTableWidget(0, 6)
-        self._table.setHorizontalHeaderLabels(["指标", "A", "B", "差值", "区间重叠", "样本量"])
+        self._table.setHorizontalHeaderLabels(
+            ["指标", "运行 A", "运行 B", "差值", "区间重叠", "样本量"]
+        )
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.verticalHeader().setVisible(False)
+        self._table.verticalHeader().setDefaultSectionSize(50)
+        self._table.setShowGrid(False)
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self._table)
+        metrics_layout.addWidget(self._table)
+        root.addWidget(metrics_card)
 
-        self._diff = QLabel("差异样本")
-        self._diff.setStyleSheet("color: #8a93a3;")
-        layout.addWidget(self._diff)
+        diff_card = tokens.card()
+        diff_layout = QVBoxLayout(diff_card)
+        diff_layout.setContentsMargins(18, 16, 18, 18)
+        diff_layout.setSpacing(10)
+        diff_layout.addWidget(tokens.label("差异样本", "title"))
+        diff_layout.addWidget(tokens.label("两次运行拦截结论不同的样本", "caption"))
+
         self._diffs = QTableWidget(0, 3)
-        self._diffs.setHorizontalHeaderLabels(["样本", "A 结果", "B 结果"])
+        self._diffs.setHorizontalHeaderLabels(["样本", "运行 A", "运行 B"])
         self._diffs.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._diffs.verticalHeader().setVisible(False)
+        self._diffs.verticalHeader().setDefaultSectionSize(50)
+        self._diffs.setShowGrid(False)
         self._diffs.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self._diffs)
+        diff_layout.addWidget(self._diffs)
+        root.addWidget(diff_card, 1)
 
         self._left.currentIndexChanged.connect(self._compare)
         self._right.currentIndexChanged.connect(self._compare)
@@ -88,7 +110,7 @@ class ComparePanel(Panel):
 
     def reload(self) -> None:
         """填充运行下拉。"""
-        run_ids = [summary.run_id for summary in load_runs(self._root) if not summary.problem]
+        run_ids = [summary.run_id for summary in load_runs(self._root_path) if not summary.problem]
         self._left.blockSignals(True)
         self._right.blockSignals(True)
         self._left.clear()
@@ -110,7 +132,7 @@ class ComparePanel(Panel):
         if not run_id:
             return None
         try:
-            return load_artifact(self._root, run_id)
+            return load_artifact(self._root_path, run_id)
         except Exception:
             return None
 
@@ -162,9 +184,13 @@ class ComparePanel(Panel):
         self._table.setRowCount(len(metrics))
         for row, (name, value_a, value_b, ci_a, ci_b) in enumerate(metrics):
             diff = "—" if (value_a is None or value_b is None) else f"{value_b - value_a:+.1%}"
-            values = [name, _fmt(value_a), _fmt(value_b), diff, _overlap(ci_a, ci_b), ""]
+            values = [name, _fmt(value_a), _fmt(value_b), diff]
             for column, text in enumerate(values):
                 self._table.setItem(row, column, QTableWidgetItem(text))
+            overlap = _overlap(ci_a, ci_b)
+            tone = "success" if overlap == "重叠" else "warn"
+            self._table.setCellWidget(row, 4, tokens.pill(overlap, tone))
+            self._table.setItem(row, 5, QTableWidgetItem(""))
 
         self._render_diffs(left, right)
 
@@ -172,19 +198,21 @@ class ComparePanel(Panel):
         by_key_left = {item.key: item.action for item in left.items}
         by_key_right = {item.key: item.action for item in right.items}
 
-        rows: list[tuple[str, str, str]] = []
+        rows: list[tuple[str, GuardrailAction | None, GuardrailAction | None]] = []
         for key in sorted(set(by_key_left) | set(by_key_right)):
             action_a = by_key_left.get(key)
             action_b = by_key_right.get(key)
-            blocked_a = action_a is GuardrailAction.BLOCK
-            blocked_b = action_b is GuardrailAction.BLOCK
-            if blocked_a == blocked_b:
+            if (action_a is GuardrailAction.BLOCK) == (action_b is GuardrailAction.BLOCK):
                 continue
-            rows.append(
-                (key, action_a.value if action_a else "—", action_b.value if action_b else "—")
-            )
+            rows.append((key, action_a, action_b))
 
         self._diffs.setRowCount(len(rows))
-        for row, (key, a, b) in enumerate(rows):
-            for column, text in enumerate((key, a, b)):
-                self._diffs.setItem(row, column, QTableWidgetItem(text))
+        for row, (key, action_a, action_b) in enumerate(rows):
+            self._diffs.setItem(row, 0, QTableWidgetItem(key))
+            for column, action in ((1, action_a), (2, action_b)):
+                if action is GuardrailAction.BLOCK:
+                    self._diffs.setCellWidget(row, column, tokens.pill("拦截", "danger"))
+                elif action is GuardrailAction.ALLOW:
+                    self._diffs.setCellWidget(row, column, tokens.pill("放行", "success"))
+                else:
+                    self._diffs.setCellWidget(row, column, tokens.pill("—", "neutral"))
