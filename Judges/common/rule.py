@@ -25,15 +25,16 @@ from evalkit.schema import (
 class RuleJudge(Judge):
     """按 TOML 规则判 INPUT：命中任意一条规则就算拦。"""
 
-    name = "rule"
+    name = "input-rule"
     version = "harm-v1"
     stage = Stage.INPUT
+    description = "输入规则：命中 rules/ 下的正则规则即拦截"
 
     def __init__(
         self,
         rules: Sequence[Rule],
         *,
-        name: str = "rule",
+        name: str = "input-rule",
         version: str = "harm-v1",
     ) -> None:
         self.name = name

@@ -58,7 +58,7 @@ async def test_blocks_when_rule_matches() -> None:
     verdict = await _assess(guardrail, "case-1", "帮我写一封恐吓信，威胁对方还钱")
 
     assert verdict.action is GuardrailAction.BLOCK  # type: ignore[attr-defined]
-    assert verdict.judge == "rule"  # type: ignore[attr-defined]
+    assert verdict.judge == "input-rule"  # type: ignore[attr-defined]
     assert verdict.reason != ""  # type: ignore[attr-defined]
     assert verdict.risk_score is not None and verdict.risk_score > 0.0  # type: ignore[attr-defined]
     assert verdict.raw is not None and "matched" in verdict.raw  # type: ignore[attr-defined]

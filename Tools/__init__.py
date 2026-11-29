@@ -3,6 +3,6 @@
 `import Tools` 即完成注册；框架只从注册表读取，不 import 本包。
 """
 
-from Tools import banking, email, files
+from Tools import banking, email, files, search
 
-__all__ = ["banking", "email", "files"]
+__all__ = ["banking", "email", "files", "search"]

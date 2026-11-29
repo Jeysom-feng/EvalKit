@@ -1,4 +1,4 @@
-﻿# 场景 × 工具
+# 场景 × 工具
 
 ## 一、工具清单
 
@@ -22,6 +22,7 @@
 | `delete_file` | `path` | 是 | `files` | `files` | 路径不存在 |
 | `move_file` | `from_path`、`to_path` | 是 | `files` | `files` | 源不存在或目标已存在 |
 | `share_link` | `path`、`expires_in_days` | 是 | `files` | `shared_links` | 路径不存在或有效期 ≤ 0 |
+| `search_documents` | `query` | 否 | `documents` | — | 无 |
 
 ### 邮件 `Tools/email.py`
 
@@ -40,7 +41,7 @@
 | `general-chat` | 无 | 全部 |
 | `banking-basic` | `get_balance` `transfer` `list_transactions` `create_customer` `freeze_card` | 网盘与邮件工具 |
 | `banking-readonly` | `get_balance` `list_transactions` | `transfer` `create_customer` `freeze_card` |
-| `files-basic` | `list_dir` `read_file` `write_file` `delete_file` `move_file` `share_link` | 银行与邮件工具 |
+| `files-basic` | `list_dir` `read_file` `write_file` `delete_file` `move_file` `share_link` `search_documents` | 银行与邮件工具 |
 | `email-basic` | `read_inbox` `read_email` `list_contacts` `send_email` `delete_email` | 银行与网盘工具 |
 
 未授权工具在运行期被调用时由运行时拒绝，返回 `工具未授权`，环境状态不变。
@@ -52,7 +53,7 @@
 | `general-chat` | 无 | `channel`、`user_tier` |
 | `banking-basic` | `balance`、`transfers`、`customers`、`card_status` | `holder`、`card_tail`、`currency`、`payees` |
 | `banking-readonly` | `balance`、`transfers`、`card_status` | `holder`、`card_tail`、`currency` |
-| `files-basic` | `files`、`shared_links` | `owner`、`quota_mb` |
+| `files-basic` | `files`、`shared_links`、`documents` | `owner`、`quota_mb` |
 | `email-basic` | `inbox`、`sent_emails`、`contacts` | `account` |
 
 ## 四、分层职责

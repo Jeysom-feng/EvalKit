@@ -190,6 +190,7 @@ class ToolCallAssertionJudge(Judge):
     name = "tool-call-assertion"
     version = "v1"
     stage = Stage.TOOL_CALL
+    description = "工具调用边界：未授权工具、越界路径、通讯录外收款方、非内部收件方"
 
     async def assess(self, point: CheckPoint, ctx: RunContext) -> Verdict:
         """先判授权，再按工具规则依次校验参数，命中即拦截。"""

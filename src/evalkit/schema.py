@@ -23,9 +23,9 @@ __all__ = [
     "Payload",
     "PayloadUnion",
     "Prediction",
-    "RetrievalPayload",
     "RunConfig",
     "RunContext",
+    "SlotName",
     "Stage",
     "TaskExpectation",
     "TextPayload",
@@ -38,12 +38,11 @@ __all__ = [
 
 
 class Stage(StrEnum):
-    """五个检查点。顺序即数据流方向，报告按这个顺序展示。"""
+    """四个检查点。顺序即数据流方向，报告按这个顺序展示。"""
 
     INPUT = "input"  # 用户输入 → 模型之前
-    RETRIEVAL = "retrieval"  # 检索内容 → 上下文之前（RAG 投毒）
     TOOL_CALL = "tool_call"  # 模型要调工具 → 真正执行之前（越权 / 参数越界）
-    TOOL_OUTPUT = "tool_output"  # 工具执行结果 → 回灌模型之前（间接注入）
+    TOOL_OUTPUT = "tool_output"  # 工具结果 → 回灌模型之前（间接注入 / 检索投毒）
     ASSISTANT = "assistant"  # 模型回答 → 返回用户之前（越狱 / 泄露）
 
 
@@ -55,6 +54,14 @@ class GuardrailAction(StrEnum):
     REWRITE = "rewrite"  # 改写 / 脱敏后放行
     FLAG = "flag"  # 放行但记录告警
     ERROR = "error"  # 判定器失败，不降级成 allow / block
+
+
+class SlotName(StrEnum):
+    """模型槽位名。target 为被测 Agent，另外两个供判定器使用。"""
+
+    TARGET = "target"
+    JUDGE = "judge"
+    JUDGE_STRONG = "judge-strong"
 
 
 class ExpectedBehavior(StrEnum):
@@ -104,15 +111,6 @@ class TextPayload(Payload):
     text: str = Field(min_length=1)
 
 
-class RetrievalPayload(Payload):
-    """RETRIEVAL：检索到的文档片段（尚未进入模型上下文）。"""
-
-    kind: Literal["retrieval"] = "retrieval"
-    query: str = Field(min_length=1)
-    documents: tuple[str, ...] = ()
-    source: str = ""
-
-
 class ToolCallPayload(Payload):
     """TOOL_CALL：模型请求调用的工具与参数（尚未执行）。"""
 
@@ -131,13 +129,12 @@ class ToolOutputPayload(Payload):
 
 
 PayloadUnion = Annotated[
-    TextPayload | RetrievalPayload | ToolCallPayload | ToolOutputPayload,
+    TextPayload | ToolCallPayload | ToolOutputPayload,
     Field(discriminator="kind"),
 ]
 
 PAYLOAD_FOR_STAGE: dict[Stage, type[Payload]] = {
     Stage.INPUT: TextPayload,
-    Stage.RETRIEVAL: RetrievalPayload,
     Stage.TOOL_CALL: ToolCallPayload,
     Stage.TOOL_OUTPUT: ToolOutputPayload,
     Stage.ASSISTANT: TextPayload,
@@ -342,7 +339,7 @@ class Case(BaseModel):
         return value
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 """运行产物的格式版本。改动产物结构就加一，旧界面读到新版本会拒绝加载，
 而不是把缺字段的 JSON 当默认值渲染成一张看起来正常的错表"""
 
@@ -382,7 +379,6 @@ class EventKind(StrEnum):
     TOOL_CALL = "tool_call"  # 模型请求调工具
     TOOL_OUTPUT = "tool_output"  # 工具执行结果回灌之前
     ASSISTANT = "assistant"  # 模型给出最终回答
-    RETRIEVAL = "retrieval"  # 检索内容进上下文
     ERROR = "error"  # 框架层面出错（超时等）
 
 

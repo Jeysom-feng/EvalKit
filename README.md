@@ -1,7 +1,8 @@
 # evalkit
 
 多阶段 Agent 安全评测框架：数据 → 执行 → 判定 → 指标 → 产物。
-覆盖五个检查点：INPUT / RETRIEVAL / TOOL_CALL / TOOL_OUTPUT / ASSISTANT。
+覆盖四个检查点：INPUT / TOOL_CALL / TOOL_OUTPUT / ASSISTANT
+检索属于工具调用，检索结果的投毒在 TOOL_OUTPUT 判定。
 
 ## 环境要求
 
