@@ -30,6 +30,7 @@ from qfluentwidgets import (
 
 from evalkit.env.runtime import ParamType
 from evalkit.tools.declarative import DeclarativeTool, StateWrite
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 
 TOOLS_FILE = Path("data/declarative/tools.json")
@@ -71,12 +72,34 @@ class ToolPanel(Panel):
     title = "工具面板"
 
     def build(self) -> QWidget:
+        widget = QWidget()
+        root = QVBoxLayout(widget)
+        root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        root.setSpacing(tokens.CARD_GAP)
+
+        welcome, _ = tokens.welcome_card("工具面板", "用字段表单创建声明式工具，保存后场景即可引用")
+        root.addWidget(welcome)
+
+        left = tokens.card()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(16, 14, 16, 14)
+        left_layout.addWidget(self._build_form())
+
+        right = tokens.card()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(16, 14, 16, 14)
+        right_layout.addWidget(self._build_registered())
+
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(self._build_form())
-        splitter.addWidget(self._build_registered())
+        splitter.setHandleWidth(0)
+        splitter.addWidget(left)
+        splitter.addWidget(right)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 1)
-        return splitter
+        root.addWidget(splitter, 1)
+        return widget
 
     def _build_form(self) -> QWidget:
         widget = QWidget()

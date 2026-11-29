@@ -32,8 +32,8 @@ from Gui.panels.runs import RunsPanel
 _SHELL_QSS = f"""
 QWidget#PageRoot {{ background: {tokens.BG_GRADIENT}; }}
 QFrame#FloatingNav {{
-    background: rgba(255, 255, 255, 235);
-    border: 1px solid rgba(255, 255, 255, 178);
+    background: {tokens.CARD_BG};
+    border: 1px solid {tokens.CARD_BORDER};
     border-radius: {tokens.RADIUS_XL}px;
 }}
 QPushButton#NavItem {{
@@ -44,12 +44,12 @@ QPushButton#NavItem {{
 }}
 QPushButton#NavItem:hover {{ background: {tokens.FILL_SOFT}; }}
 QPushButton#NavItem[active="true"] {{
-    background: #FFFFFF;
+    background: {tokens.WHITE};
     border: 1px solid {tokens.LINE};
 }}
 QFrame#Segmented {{
-    background: rgba(255, 255, 255, 200);
-    border: 1px solid rgba(255, 255, 255, 178);
+    background: {tokens.SEG_BG};
+    border: 1px solid {tokens.CARD_BORDER};
     border-radius: {tokens.RADIUS_PILL}px;
 }}
 QPushButton#SegItem {{
@@ -63,7 +63,7 @@ QPushButton#SegItem {{
 QPushButton#SegItem:hover {{ color: {tokens.TEXT_1}; }}
 QPushButton#SegItem[active="true"] {{
     background: {tokens.TEXT_1};
-    color: #FFFFFF;
+    color: {tokens.WHITE};
     font-weight: 600;
 }}
 QFrame#ContentCard {{

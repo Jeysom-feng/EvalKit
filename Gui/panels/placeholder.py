@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 
 
@@ -22,11 +23,11 @@ class PlaceholderPanel(Panel):
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         title = QLabel(self.title)
-        title.setStyleSheet("font-size: 20px; color: #8a93a3;")
+        title.setStyleSheet(f"font-size: 20px; color: {tokens.TEXT_3};")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         hint = QLabel("该面板将在后续版本中实现")
-        hint.setStyleSheet("color: #5a6472;")
+        hint.setStyleSheet(f"color: {tokens.TEXT_2};")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         layout.addWidget(title)

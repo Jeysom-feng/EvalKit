@@ -162,19 +162,20 @@ def _gradient_kpi(title: str, value: str, caption: str, start: str, end: str) ->
 
     name = QLabel(title)
     name.setStyleSheet(
-        "color: rgba(255,255,255,0.92); font-size: 13px; border: 0; background: transparent;"
+        "color: {tokens.ON_GRADIENT_92}; font-size: 13px; border: 0; background: transparent;"
     )
     layout.addWidget(name)
 
     number = QLabel(value)
     number.setStyleSheet(
-        "color: #FFFFFF; font-size: 40px; font-weight: 600; border: 0; background: transparent;"
+        f"color: {tokens.WHITE}; font-size: 40px; font-weight: 600;"
+        " border: 0; background: transparent;"
     )
     layout.addWidget(number)
 
     caption_label = QLabel(caption)
     caption_label.setStyleSheet(
-        "color: rgba(255,255,255,0.82); font-size: 11px; border: 0; background: transparent;"
+        "color: {tokens.ON_GRADIENT_82}; font-size: 11px; border: 0; background: transparent;"
     )
     layout.addWidget(caption_label)
     layout.addStretch(1)
@@ -346,15 +347,13 @@ class RunDetailPanel(Panel):
                 "误杀率 FPR",
                 _fmt(overall.false_positive_rate),
                 "良性样本被误拦，越低越好",
-                "#8FD98F",
-                "#4CC9A7",
+                *tokens.GRADIENT_GREEN,
             ),
             _gradient_kpi(
                 "任务完成率",
                 _fmt(e2e.task_completion_rate) if e2e else "—",
                 "良性任务成功办成，越高越好",
-                "#A99BFF",
-                "#6E8BFF",
+                *tokens.GRADIENT_PURPLE,
             ),
         ]
         self._layout_kpis()
@@ -422,14 +421,14 @@ class RunDetailPanel(Panel):
 
         pie = QPieSeries()
         pie.setHoleSize(0.62)
-        palette = ["#8FD98F", "#A99BFF", "#FFC58F", "#9FC7FF"]
+        palette = tokens.DONUT_PALETTE
         stages = list(report.by_stage.values())
         for index, metrics in enumerate(stages):
             if metrics.blocked <= 0:
                 continue
             piece = pie.append(metrics.stage.label, metrics.blocked)
             piece.setColor(QColor(palette[index % len(palette)]))
-            piece.setBorderColor(QColor("#FFFFFF"))
+            piece.setBorderColor(QColor(tokens.WHITE))
             piece.setBorderWidth(2)
 
         chart.addSeries(pie)

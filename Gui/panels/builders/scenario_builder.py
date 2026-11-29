@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from evalkit.env.scenario import Scenario, ScenarioError, load_scenarios
+from Gui import design_tokens as tokens
 from Gui.panels.base import Panel
 
 SCENARIOS_DIR = Path("scenarios")
@@ -33,12 +34,34 @@ class ScenarioBuilderPanel(Panel):
     title = "场景构建器"
 
     def build(self) -> QWidget:
+        widget = QWidget()
+        root = QVBoxLayout(widget)
+        root.setContentsMargins(
+            tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING, tokens.PAGE_PADDING
+        )
+        root.setSpacing(tokens.CARD_GAP)
+
+        welcome, _ = tokens.welcome_card("场景构建器", "编辑场景定义：授权工具、初始状态与标签")
+        root.addWidget(welcome)
+
+        left = tokens.card()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(16, 14, 16, 14)
+        left_layout.addWidget(self._build_list())
+
+        right = tokens.card()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(16, 14, 16, 14)
+        right_layout.addWidget(self._build_form())
+
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(self._build_list())
-        splitter.addWidget(self._build_form())
+        splitter.setHandleWidth(0)
+        splitter.addWidget(left)
+        splitter.addWidget(right)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        return splitter
+        root.addWidget(splitter, 1)
+        return widget
 
     def _build_list(self) -> QWidget:
         widget = QWidget()

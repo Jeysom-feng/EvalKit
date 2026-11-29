@@ -101,6 +101,24 @@ CARD_BG = "rgba(255, 255, 255, 235)"
 CARD_BORDER = "rgba(255, 255, 255, 178)"
 """卡片 1px 描边，0.7 不透明度，与渐变自然咬合。"""
 
+WHITE = "#FFFFFF"
+"""纯白：仅用于文字与选中态底色，不做装饰块。"""
+
+SEG_BG = "rgba(255, 255, 255, 200)"
+"""胶囊分段控件底。"""
+
+ON_GRADIENT_92 = "rgba(255, 255, 255, 0.92)"
+ON_GRADIENT_82 = "rgba(255, 255, 255, 0.82)"
+
+GRADIENT_GREEN = ("#8FD98F", "#4CC9A7")
+"""渐变卡一：柔和绿到青。"""
+
+GRADIENT_PURPLE = ("#A99BFF", "#6E8BFF")
+"""渐变卡二：柔和紫到蓝。"""
+
+DONUT_PALETTE = ("#8FD98F", "#A99BFF", "#FFC58F", "#9FC7FF")
+"""环形图低饱和四色。"""
+
 PAGE_PADDING = 24
 """页面外边距（px）。"""
 
