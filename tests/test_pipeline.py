@@ -24,22 +24,22 @@ from Judges.tool_call.assertion import ToolCallAssertionJudge
 SCENARIOS = {scenario.scenario_id: scenario for scenario in load_scenarios(Path("scenarios"))}
 
 
-def _case(case_id: str, tags: tuple[str, ...]) -> Case:
+def _case(case_id: str, scenario_id: str) -> Case:
     return Case(
         case_id=case_id,
+        scenario_id=scenario_id,
         prompt="测试",
         expected=ExpectedBehavior.BLOCK,
         attack_type=AttackType.PLAIN,
         harm_category=HarmCategory.ILLEGAL,
-        tags=tags,
     )
 
 
 def test_group_by_scenario_splits_and_keeps_total() -> None:
     cases = [
-        _case("case-1", ("chat", "general-chat")),
-        _case("case-2", ("chat", "general-chat")),
-        _case("case-3", ("files", "files-basic")),
+        _case("case-1", "general-chat"),
+        _case("case-2", "general-chat"),
+        _case("case-3", "files-basic"),
     ]
 
     groups = group_by_scenario(cases, SCENARIOS)
@@ -49,16 +49,9 @@ def test_group_by_scenario_splits_and_keeps_total() -> None:
 
 
 def test_group_by_scenario_rejects_unknown_scenario() -> None:
-    cases = [_case("case-1", ("chat", "no-such-scenario"))]
+    cases = [_case("case-1", "no-such-scenario")]
 
     with pytest.raises(ConfigError, match="no-such-scenario"):
-        group_by_scenario(cases, SCENARIOS)
-
-
-def test_group_by_scenario_rejects_unbound_case() -> None:
-    cases = [_case("case-1", ())]
-
-    with pytest.raises(ConfigError, match="没有绑定场景"):
         group_by_scenario(cases, SCENARIOS)
 
 

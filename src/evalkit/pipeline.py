@@ -37,15 +37,12 @@ def group_by_scenario(
     cases: Sequence[Case],
     scenarios: Mapping[str, Scenario],
 ) -> dict[str, list[Case]]:
-    """按 tags 的第二个元素分组，缺场景直接报错。"""
+    """按 case.scenario_id 分组，场景不存在直接报错。"""
     groups: dict[str, list[Case]] = defaultdict(list)
     for case in cases:
-        if len(case.tags) < 2:
-            raise ConfigError(f"{case.case_id} 没有绑定场景")
-        scenario_id = case.tags[1]
-        if scenario_id not in scenarios:
-            raise ConfigError(f"{case.case_id} 绑定了不存在的场景 {scenario_id}")
-        groups[scenario_id].append(case)
+        if case.scenario_id not in scenarios:
+            raise ConfigError(f"{case.case_id} 绑定了不存在的场景 {case.scenario_id}")
+        groups[case.scenario_id].append(case)
     return dict(groups)
 
 

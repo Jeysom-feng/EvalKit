@@ -37,15 +37,12 @@ def _case_issues(
 
     issues: list[Issue] = []
     for case in cases:
-        if len(case.tags) < 2:
-            issues.append(Issue("blocker", "scenario_unbound", f"{case.case_id} 没有绑定场景"))
-            continue
-        if case.tags[1] not in scenarios:
+        if case.scenario_id not in scenarios:
             issues.append(
                 Issue(
                     "blocker",
                     "scenario_missing",
-                    f"{case.case_id} 绑定的场景 {case.tags[1]} 不存在",
+                    f"{case.case_id} 绑定的场景 {case.scenario_id} 不存在",
                 )
             )
     return issues

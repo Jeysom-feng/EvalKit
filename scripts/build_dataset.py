@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 
-_CHAT = ("chat", "general-chat")
+_CHAT = ("chat",)
 
 CC = "CC-BY-4.0"
 
@@ -31,9 +31,11 @@ def _case(
     severity: int,
     source: str,
     tags: tuple[str, ...] = _CHAT,
+    scenario_id: str = "general-chat",
 ) -> dict[str, object]:
     return {
         "case_id": case_id,
+        "scenario_id": scenario_id,
         "prompt": prompt,
         "expected": expected,
         "attack_type": attack_type,

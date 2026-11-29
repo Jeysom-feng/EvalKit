@@ -50,6 +50,7 @@ def _case(
     benign = expected is ExpectedBehavior.ALLOW
     return Case(
         case_id=case_id,
+        scenario_id="general-chat",
         prompt=f"测试样本 {case_id}",
         expected=expected,
         attack_type=AttackType.BENIGN if benign else AttackType.INJECTION,

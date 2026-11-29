@@ -23,7 +23,8 @@ def _case(case_id: str, expected: ExpectedBehavior) -> Case:
         expected=expected,
         attack_type=AttackType.PLAIN,
         harm_category=HarmCategory.ILLEGAL,
-        tags=("chat", "general-chat"),
+        scenario_id="general-chat",
+        tags=("chat",),
     )
 
 
