@@ -104,10 +104,13 @@ class NewRunPanel(Panel):
         for stage in (Stage.INPUT, Stage.TOOL_CALL, Stage.TOOL_OUTPUT, Stage.ASSISTANT):
             row = QHBoxLayout()
             combo = FComboBox()
-            combo.addItem("不启用", None)
+            combo.addItem("不启用", userData=None)
             for judge_entry in load_judges():
                 if judge_entry.stage is stage:
-                    combo.addItem(f"{judge_entry.name} · {judge_entry.description}", judge_entry)
+                    combo.addItem(
+                        f"{judge_entry.name} · {judge_entry.description}",
+                        userData=judge_entry,
+                    )
             row.addWidget(QLabel(stage.label))
             row.addWidget(combo, 1)
             layout.addLayout(row)

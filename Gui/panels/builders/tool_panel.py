@@ -203,9 +203,9 @@ class ToolPanel(Panel):
         # 下拉列出声明式工具供编辑
         self._existing.blockSignals(True)
         self._existing.clear()
-        self._existing.addItem("（新建）", None)
+        self._existing.addItem("（新建）", userData=None)
         for dspec in self._declarative_specs():
-            self._existing.addItem(dspec.name, dspec)
+            self._existing.addItem(dspec.name, userData=dspec)
         self._existing.blockSignals(False)
 
     def _load_selected(self) -> None:
