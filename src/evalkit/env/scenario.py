@@ -7,8 +7,10 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
+from evalkit.errors import ConfigError
 
-class ScenarioError(ValueError):
+
+class ScenarioError(ConfigError):
     """场景有问题：文件缺失、JSON 语法错、字段不合法、id 重复、引用了不存在的工具。"""
 
 

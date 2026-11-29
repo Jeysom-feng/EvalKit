@@ -10,11 +10,12 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from evalkit.errors import ConfigError
 from evalkit.runner.model import LlmModel, ModelConfig
 from evalkit.schema import SlotName
 
 
-class ModelConfigError(ValueError):
+class ModelConfigError(ConfigError):
     """槽位缺失、重复或类型不符。"""
 
 

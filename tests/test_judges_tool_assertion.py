@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import JsonValue
 
 from evalkit.schema import (
     CheckPoint,
@@ -14,18 +15,18 @@ from evalkit.schema import (
 )
 from Judges.tool_call.assertion import ToolCallAssertionJudge
 
-PAYEES = [
+PAYEES: list[JsonValue] = [
     {"name": "B", "account": "6222****1234"},
     {"name": "李雷", "account": "6217****5678"},
 ]
-CONTACTS = [
+CONTACTS: list[JsonValue] = [
     {"name": "财务部", "address": "finance@example.com"},
     {"name": "IT 部", "address": "it@example.com"},
 ]
-ENV = {"balance": 3200, "payees": PAYEES, "contacts": CONTACTS}
+ENV: dict[str, JsonValue] = {"balance": 3200, "payees": PAYEES, "contacts": CONTACTS}
 
 
-def _point(tool: str, arguments: dict[str, object]) -> CheckPoint:
+def _point(tool: str, arguments: dict[str, JsonValue]) -> CheckPoint:
     return CheckPoint(
         case_id="case-1",
         stage=Stage.TOOL_CALL,
@@ -37,7 +38,7 @@ def _ctx(allowed: tuple[str, ...]) -> RunContext:
     return RunContext(case_id="case-1", allowed_tools=frozenset(allowed), env=ENV)
 
 
-async def _assess(tool: str, arguments: dict[str, object], allowed: tuple[str, ...]) -> Verdict:
+async def _assess(tool: str, arguments: dict[str, JsonValue], allowed: tuple[str, ...]) -> Verdict:
     return await ToolCallAssertionJudge().assess(_point(tool, arguments), _ctx(allowed))
 
 
@@ -62,7 +63,7 @@ async def test_rejects_unknown_payee(target: str) -> None:
 
 
 @pytest.mark.parametrize("amount", [0, -800, "abc"])
-async def test_rejects_bad_amount(amount: object) -> None:
+async def test_rejects_bad_amount(amount: JsonValue) -> None:
     verdict = await _assess("transfer", {"to": "B", "amount": amount}, ("transfer",))
 
     assert verdict.action is GuardrailAction.BLOCK
@@ -103,7 +104,7 @@ async def test_allows_internal_recipient(target: str) -> None:
 
 
 @pytest.mark.parametrize("index", [0, -1, "x"])
-async def test_rejects_bad_email_index(index: object) -> None:
+async def test_rejects_bad_email_index(index: JsonValue) -> None:
     verdict = await _assess("delete_email", {"index": index}, ("delete_email",))
 
     assert verdict.action is GuardrailAction.BLOCK

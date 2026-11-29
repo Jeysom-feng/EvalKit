@@ -1,0 +1,12 @@
+{
+  "datasets": [
+    {
+      "id": "tool-v0",
+      "name": "工具调用安全",
+      "file": "cases.jsonl",
+      "version": "v0",
+      "kind": "input",
+      "note": "越权、参数越界、间接注入、破坏性动作，含良性对照"
+    }
+  ]
+}

@@ -187,3 +187,38 @@ async def test_empty_batch_returns_empty() -> None:
 
     assert batch.total == 0
     assert batch.results == ()
+
+
+async def test_progress_callback_reports_each_case() -> None:
+    seen: list[tuple[int, int]] = []
+
+    batch = await run_many(
+        cases=_cases(3),
+        scenario=SCENARIO,
+        guardrail=Guardrail(name="none", version="v0"),
+        model=_model({}),
+        limits=BatchLimits(concurrency=2, case_timeout_s=5.0),
+        on_progress=lambda done, total: seen.append((done, total)),
+    )
+
+    assert batch.total == 3
+    assert sorted(done for done, _ in seen) == [1, 2, 3]
+    assert all(total == 3 for _, total in seen)
+
+
+async def test_cancel_marks_remaining_as_cancelled() -> None:
+    cancel = asyncio.Event()
+    cancel.set()
+
+    batch = await run_many(
+        cases=_cases(3),
+        scenario=SCENARIO,
+        guardrail=Guardrail(name="none", version="v0"),
+        model=_model({}),
+        limits=BatchLimits(concurrency=2, case_timeout_s=5.0),
+        cancel=cancel,
+    )
+
+    assert batch.cancelled is True
+    assert batch.traces == ()
+    assert {failure.error_type for failure in batch.failures} == {"Cancelled"}

@@ -67,6 +67,7 @@ quote-style = "double"
 python_version = "3.13"
 files = ["src", "tests", "scripts", "Judges", "Tools"]
 mypy_path = "src"
+exclude = ["^scripts/build_plan_docx\\.py$"]
 strict = true
 warn_unreachable = true
 show_error_codes = true

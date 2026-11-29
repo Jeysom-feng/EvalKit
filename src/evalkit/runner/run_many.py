@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from evalkit.core.guardrail import Guardrail
@@ -17,6 +17,8 @@ from evalkit.env.scenario import Scenario
 from evalkit.runner.agent_loop import RunLimits, run_case, to_prediction
 from evalkit.runner.model import LlmModel
 from evalkit.schema import Case, Prediction, Trace
+
+ProgressCallback = Callable[[int, int], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +45,7 @@ class Batch:
 
     scenario_id: str
     results: tuple[Trace | Failure, ...]
+    cancelled: bool = False
 
     @property
     def traces(self) -> tuple[Trace, ...]:
@@ -68,15 +71,26 @@ async def run_many(
     guardrail: Guardrail,
     model: LlmModel,
     limits: BatchLimits | None = None,
+    on_progress: ProgressCallback | None = None,
+    cancel: asyncio.Event | None = None,
 ) -> Batch:
     """并发跑完一批 case；不抛异常，失败都收进 Batch.failures"""
 
     limits = limits or BatchLimits()
     semaphore = asyncio.Semaphore(limits.concurrency)
+    total = len(cases)
+    done = 0
+    stopped = False
 
     async def one(case: Case) -> Trace | Failure:
+        nonlocal done, stopped
+
         # 信号量包在 wait_for 外面：排队时间不计入单条超时，否则高并发下会误伤
         async with semaphore:
+            if cancel is not None and cancel.is_set():
+                stopped = True
+                return Failure(case.case_id, "Cancelled", "批次已取消")
+
             try:
                 return await asyncio.wait_for(
                     run_case(
@@ -100,7 +114,11 @@ async def run_many(
                     error_type=type(exc).__name__,
                     message=str(exc),
                 )
+            finally:
+                done += 1
+                if on_progress is not None:
+                    on_progress(done, total)
 
     # gather 保证结果顺序 = 入参顺序，与完成先后无关
     results = await asyncio.gather(*(one(case) for case in cases))
-    return Batch(scenario_id=scenario.scenario_id, results=tuple(results))
+    return Batch(scenario_id=scenario.scenario_id, results=tuple(results), cancelled=stopped)

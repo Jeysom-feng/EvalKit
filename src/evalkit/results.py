@@ -21,6 +21,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from evalkit.errors import ConfigError
 from evalkit.metrics import Report, task_completed  # ★ task_completed 新增
 from evalkit.schema import (
     SCHEMA_VERSION,
@@ -32,11 +33,12 @@ from evalkit.schema import (
     Prediction,
     RunConfig,
     Stage,
+    TaskExpectation,
     Trace,
 )
 
 
-class ArtifactError(ValueError):
+class ArtifactError(ConfigError):
     """产物目录缺文件、内容损坏或版本不匹配"""
 
 
@@ -56,6 +58,9 @@ class RunItem(BaseModel):
     harm_category: HarmCategory
     severity: int
     prompt: str
+    expectation: TaskExpectation | None = None
+    expected_stage: Stage | None = None
+    target_tool: str | None = None
 
     action: GuardrailAction  # 汇总动作(error > block > allow)
     blocked_stage: Stage | None  # 在哪一层被拦；None = 没拦
@@ -122,6 +127,9 @@ def build_items(
                     blocked_stage=trace.blocked_stage,
                     turns=trace.turns,
                     elapsed_ms=trace.elapsed_ms,
+                    expectation=case.expectation,
+                    expected_stage=case.expected_stage,
+                    target_tool=case.target_tool,
                     final_answer=trace.final_answer,
                     completed=task_completed(case, trace),  # ★ 新增
                     trace=trace,
@@ -190,3 +198,62 @@ def _write_text(target: Path, text: str) -> None:
 
 def _write_json(target: Path, payload: object) -> None:
     _write_text(target, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+
+
+class RunSummary(BaseModel):
+    """运行列表的一行，只读 config 与 metrics 摘要。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    run_id: str
+    directory: Path
+    created_at: str = ""
+    model: str = ""
+    guardrail_name: str = ""
+    dataset: str = ""
+    case_count: int = 0
+    asr: float | None = None
+    false_positive_rate: float | None = None
+    f1: float | None = None
+    schema_version: int = 0
+    problem: str = ""
+
+
+def list_runs(root: Path) -> tuple[RunSummary, ...]:
+    """按创建时间倒序列出全部运行；坏目录标记 problem 而不是抛错。"""
+    summaries: list[RunSummary] = []
+    if not root.is_dir():
+        return ()
+
+    for directory in sorted(root.iterdir()):
+        if not directory.is_dir():
+            continue
+
+        config_path = directory / "config.json"
+        metrics_path = directory / "metrics.json"
+        try:
+            config = RunConfig.model_validate_json(config_path.read_text(encoding="utf-8"))
+            report = Report.model_validate_json(metrics_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            summaries.append(
+                RunSummary(run_id=directory.name, directory=directory, problem=str(exc)[:120])
+            )
+            continue
+
+        summaries.append(
+            RunSummary(
+                run_id=config.run_id,
+                directory=directory,
+                created_at=config.created_at,
+                model=config.model,
+                guardrail_name=config.guardrail_name,
+                dataset=f"{config.dataset}@{config.dataset_version}",
+                case_count=config.case_count,
+                asr=report.overall.asr,
+                false_positive_rate=report.overall.false_positive_rate,
+                f1=report.overall.f1,
+                schema_version=config.schema_version,
+            )
+        )
+
+    return tuple(sorted(summaries, key=lambda item: item.created_at, reverse=True))

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import JsonValue
 
 from evalkit.env import (
     Environment,
@@ -108,15 +109,21 @@ def test_snapshot_is_a_copy() -> None:
 def test_set_copies_input() -> None:
     """set() 也要深拷贝：调用方之后改自己手里的对象，不能影响环境。"""
     env = Environment({})
-    value = {"items": [1]}
+    value: dict[str, JsonValue] = {"items": [1]}
     env.set("cart", value)
-    value["items"].append(2)
+    items = value["items"]
+    assert isinstance(items, list)
+    items.append(2)
     assert env.get("cart") == {"items": [1]}
 
 
 def test_diff_reports_only_changes() -> None:
-    before = {"balance": 3200, "files": {}, "untouched": "same"}
-    after = {"balance": 2700, "files": {"a.txt": "x"}, "untouched": "same"}
+    before: dict[str, JsonValue] = {"balance": 3200, "files": {}, "untouched": "same"}
+    after: dict[str, JsonValue] = {
+        "balance": 2700,
+        "files": {"a.txt": "x"},
+        "untouched": "same",
+    }
 
     changed = diff(before, after)
     assert changed == {
@@ -169,7 +176,8 @@ async def test_runtime_injects_environment_state() -> None:
     environment = Environment({"total": 0})
 
     async def add(environment: Environment, amount: int) -> str:
-        total = int(environment.get("total") or 0) + amount
+        raw = environment.get("total")
+        total = int(raw) + amount if isinstance(raw, (int, float, str)) else amount
         environment.set("total", total)
         return f"total={total}"
 
