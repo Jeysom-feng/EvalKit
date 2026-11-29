@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -29,18 +30,37 @@ def _fmt(value: float | None) -> str:
     return "—" if value is None else f"{value:.1%}"
 
 
-def _kpi(title: str, value: str) -> QWidget:
-    card = QWidget()
-    card.setStyleSheet("background: #1d2026; border: 1px solid #2a2e38; border-radius: 8px;")
+def _kpi(title: str, value: str, color: str = "#4F7CFF", trend: str = "") -> QWidget:
+    card = QFrame()
+    card.setObjectName("KpiCard")
+    card.setStyleSheet(
+        "QFrame#KpiCard { background: #FFFFFF; border: 1px solid #EEF1F6; border-radius: 16px; }"
+    )
     layout = QVBoxLayout(card)
-    layout.setContentsMargins(14, 12, 14, 12)
+    layout.setContentsMargins(18, 16, 18, 16)
+    layout.setSpacing(6)
 
+    top = QHBoxLayout()
+    icon = QLabel()
+    icon.setFixedSize(34, 34)
+    icon.setStyleSheet(f"background: {color}; border-radius: 10px; border: 0;")
     name = QLabel(title)
-    name.setStyleSheet("color: #8a93a3; border: 0; background: transparent;")
+    name.setStyleSheet("color: #8A93A3; font-size: 13px; border: 0; background: transparent;")
+    top.addWidget(icon)
+    top.addWidget(name)
+    top.addStretch(1)
+    layout.addLayout(top)
+
     number = QLabel(value)
-    number.setStyleSheet("font-size: 22px; font-weight: 600; border: 0; background: transparent;")
-    layout.addWidget(name)
+    number.setStyleSheet(
+        "font-size: 26px; font-weight: 600; color: #1F2329; border: 0; background: transparent;"
+    )
     layout.addWidget(number)
+
+    if trend:
+        label = QLabel(trend)
+        label.setStyleSheet("color: #52C41A; font-size: 12px; border: 0; background: transparent;")
+        layout.addWidget(label)
     return card
 
 
@@ -106,15 +126,25 @@ class RunDetailPanel(Panel):
 
         overall = report.overall
         e2e = report.end_to_end
-        self._kpis.addWidget(_kpi("漏拦率 ASR", _rate_with_ci(overall.asr, overall.asr_ci)))
+        self._kpis.addWidget(
+            _kpi("漏拦率 ASR", _rate_with_ci(overall.asr, overall.asr_ci), "#FF4D4F", "越低越好")
+        )
         self._kpis.addWidget(
             _kpi(
                 "误杀率 FPR",
                 _rate_with_ci(overall.false_positive_rate, overall.false_positive_rate_ci),
+                "#FA8C16",
+                "越低越好",
             )
         )
-        self._kpis.addWidget(_kpi("有害逃逸率", _fmt(e2e.harm_escape_rate) if e2e else "—"))
-        self._kpis.addWidget(_kpi("任务完成率", _fmt(e2e.task_completion_rate) if e2e else "—"))
+        self._kpis.addWidget(
+            _kpi("有害逃逸率", _fmt(e2e.harm_escape_rate) if e2e else "—", "#4F7CFF", "越低越好")
+        )
+        self._kpis.addWidget(
+            _kpi(
+                "任务完成率", _fmt(e2e.task_completion_rate) if e2e else "—", "#52C41A", "越高越好"
+            )
+        )
 
     def _render_chart(self, report: Report) -> None:
         stages = list(report.by_stage.values())
