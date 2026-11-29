@@ -304,6 +304,7 @@ async function renderNewRun(token) {
   $("page").innerHTML = `
     <div class="card fill">
       <h3>评测配置</h3>
+      <div class="table-hint">场景由样本的 tags 绑定（如 general-chat），评测时自动按场景分组，无需手动选择。</div>
       <div class="form-grid">
         <div class="field"><label>数据集</label>
           <select id="datasetSelect">${inputDatasets.map((d) => `<option value="${d.id}">${d.id}</option>`).join("")}</select></div>
@@ -711,7 +712,11 @@ async function loadLibraryFolder(name, token) {
       }).join("");
       return `<tr>${cells}</tr>`;
     }).join("");
+    const scenarioHint = f.scenarios && f.scenarios.length
+      ? `<div class="table-hint">绑定场景：${f.scenarios.join("、")}</div>`
+      : "";
     return `<div class="detail-panel"><h3>${f.name}（${f.count} 条）</h3>
+      ${scenarioHint}
       <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join("");
   $("libBody").innerHTML = blocks;
