@@ -188,7 +188,8 @@ class NewRunPanel(Panel):
 
         self._log = QPlainTextEdit()
         self._log.setReadOnly(True)
-        layout.addWidget(self._log)
+        self._log.setMinimumHeight(140)
+        layout.addWidget(self._log, 1)
         return card
 
     def _dataset_entry(self) -> DatasetEntry | None:
@@ -281,7 +282,10 @@ class NewRunPanel(Panel):
         self._start.setEnabled(False)
         self._cancel.setEnabled(True)
         self._progress.setValue(0)
-        self._log.clear()
+        self._progress.setFormat("%p%  正在启动…")
+        self._log.appendPlainText(
+            f"已启动 {config.run_id}：{entry.meta.id} 共 {config.case_count} 条样本"
+        )
         worker.start()
 
     def _render_issues(self, issues) -> None:  # type: ignore[no-untyped-def]
@@ -303,6 +307,7 @@ class NewRunPanel(Panel):
         self._start.setEnabled(True)
         self._cancel.setEnabled(False)
         self._worker = None
+        self._progress.setFormat("%p%")
         self._log.appendPlainText(f"完成：{artifact.config.run_id}")
         self._on_finished(artifact.config.run_id)
 
@@ -310,6 +315,7 @@ class NewRunPanel(Panel):
         self._start.setEnabled(True)
         self._cancel.setEnabled(False)
         self._worker = None
+        self._progress.setFormat("%p%")
         self._log.appendPlainText(f"失败：{message}")
         QMessageBox.warning(self._start, "运行失败", message)
 
