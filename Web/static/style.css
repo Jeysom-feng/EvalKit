@@ -40,12 +40,12 @@ body {
   background-attachment: fixed;
 }
 
-.shell { display: flex; gap: 18px; padding: 24px; min-height: 100vh; }
+.shell { display: flex; gap: 20px; padding: 24px; min-height: 100vh; }
 
 /* ---------------------------------------------------------------- 导航 */
 
 .nav {
-  width: 120px;
+  width: 200px;
   flex-shrink: 0;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -58,25 +58,28 @@ body {
   gap: 6px;
 }
 .nav-logo {
-  width: 40px; height: 40px;
+  width: 176px; height: 44px;
   border-radius: var(--radius-md);
-  display: grid; place-items: center;
-  font-weight: 700; font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-start; padding-left: 18px;
+  font-weight: 600; font-size: 15px; letter-spacing: -.01em;
   color: var(--ink);
   background: var(--surface-2);
   border: 1px solid var(--line);
   margin-bottom: 6px;
 }
 .nav-item {
-  width: 100px; height: 44px;
+  width: 176px; height: 48px;
   border-radius: var(--radius-md);
   border: 0;
   background: transparent;
   cursor: pointer;
   color: var(--ink-3);
-  font-size: 13px;
-  letter-spacing: .02em;
-  display: grid; place-items: center;
+  font-size: 14px;
+  letter-spacing: .01em;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 18px;
   transition: background .18s ease, color .18s ease;
 }
 .nav-item:hover { background: var(--surface-2); color: var(--ink-2); }
@@ -88,7 +91,7 @@ body {
 
 /* ---------------------------------------------------------------- 布局 */
 
-.content { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.content { flex: 1; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 
 .seg {
   display: inline-flex;
@@ -104,9 +107,9 @@ body {
   background: transparent;
   color: var(--ink-3);
   border-radius: var(--radius-pill);
-  padding: 10px 28px;
+  padding: 12px 32px;
   cursor: pointer;
-  font-size: 15px;
+  font-size: 16px;
   transition: background .18s ease, color .18s ease;
 }
 .seg button:hover { color: var(--ink-2); }
@@ -117,13 +120,13 @@ body {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  padding: 24px;
+  padding: 28px;
 }
 
 /* ---------------------------------------------------------------- 欢迎区 */
 
 .welcome { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.welcome h1 { font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+.welcome h1 { font-size: 34px; font-weight: 600; letter-spacing: -.03em; }
 .welcome p { color: var(--ink-3); font-size: 13px; margin-top: 4px; }
 .welcome-actions { display: flex; gap: 8px; align-items: center; }
 .welcome-actions input {
@@ -183,7 +186,7 @@ table { width: 100%; border-collapse: collapse; }
 th {
   text-align: left;
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -191,8 +194,8 @@ th {
   border-bottom: 1px solid var(--line);
 }
 td {
-  padding: 13px 12px;
-  font-size: 13px;
+  padding: 15px 14px;
+  font-size: 13.5px;
   color: var(--ink-2);
   border-bottom: 1px solid var(--surface-2);
 }
