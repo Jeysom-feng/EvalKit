@@ -1,5 +1,11 @@
 /* EvalKit Web 前端逻辑 */
 
+const NAV_LABEL = {
+  "运行列表": "列表", "新建运行": "新建", "运行详情": "详情",
+  "单条下钻": "下钻", "对比": "对比", "校准": "校准",
+  "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具", "判官面板": "判官",
+};
+
 const GROUPS = {
   "评测": ["运行列表", "新建运行", "运行详情", "单条下钻", "对比", "校准"],
   "构建": ["场景构建器", "case 集构建器", "工具面板", "判官面板"],
@@ -38,7 +44,7 @@ function renderNav() {
     const btn = document.createElement("button");
     btn.className = "nav-item" + (name === currentPage ? " active" : "");
     btn.title = name;
-    btn.textContent = name.slice(0, 2);
+    btn.textContent = NAV_LABEL[name] || name.slice(0, 2);
     btn.onclick = () => switchPage(name);
     box.appendChild(btn);
   }
@@ -77,8 +83,6 @@ async function renderPage() {
   $("welcomeSub").textContent = "EvalKit 本地 Web 界面";
   $("searchBox").style.display = currentPage === "运行列表" ? "" : "none";
 
-  if (runTimer) { clearInterval(runTimer); runTimer = null; }
-
   if (currentPage === "运行列表") await renderRuns();
   else if (currentPage === "运行详情") await renderDetail();
   else if (currentPage === "新建运行") await renderNewRun();
@@ -103,7 +107,7 @@ async function renderRuns() {
       </tr>`;
     })
     .join("");
-  $("page").innerHTML = `<div class="card">
+  $("page").innerHTML = `<div class="card fill">
     <table><thead><tr>
       <th>运行 ID</th><th>时间</th><th>模型</th><th>判官</th><th>数据集</th>
       <th>漏拦率</th><th>误杀率</th><th>F1</th><th>状态</th>
@@ -313,17 +317,24 @@ function pollProgress(runId) {
     const p = await getJSON(`/api/runs/${runId}/progress`).catch(() => null);
     if (!p) return;
     const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
-    $("progressFill").style.width = pct + "%";
-    $("progressText").textContent = `${p.phase} ${p.done}/${p.total} ${p.detail || ""}`;
+    const fill = $("progressFill");
+    if (fill) {
+      fill.style.width = pct + "%";
+      $("progressText").textContent = `${p.phase} ${p.done}/${p.total} ${p.detail || ""}`;
+    }
     if (p.status === "done" || p.status === "failed") {
       clearInterval(runTimer);
       runTimer = null;
       $("startBtn").disabled = false;
       $("cancelBtn").style.display = "none";
       if (p.status === "done") {
-        $("runLog").textContent += `完成：${runId}\n`;
-        switchPage("运行详情");
-      } else {
+        if (currentPage === "新建运行") {
+          $("runLog").textContent += `完成：${runId}\n`;
+          switchPage("运行详情");
+        } else if (currentPage === "运行列表") {
+          renderRuns();
+        }
+      } else if (currentPage === "新建运行") {
         $("runLog").textContent += "失败：" + (p.error || "") + "\n";
       }
     }

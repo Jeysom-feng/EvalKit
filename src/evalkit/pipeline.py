@@ -92,6 +92,7 @@ async def run_dataset(
     total = len(cases)
     traces: list[Trace] = []
     failures: list[str] = []
+    failure_details: list[str] = []
     cancelled = False
     model = models.build(SlotName.TARGET)
 
@@ -118,6 +119,9 @@ async def run_dataset(
             )
             traces.extend(batch.traces)
             failures.extend(item.case_id for item in batch.failures)
+            failure_details.extend(
+                f"{item.case_id} {item.error_type}: {item.message}" for item in batch.failures
+            )
             cancelled = cancelled or batch.cancelled
             if cancelled:
                 break
@@ -125,22 +129,28 @@ async def run_dataset(
         await model.aclose()
 
     emit("scoring", len(traces), total, ",".join(failures[:5]))
+    failed_ids = set(failures)
+    ok_cases = [case for case in cases if case.case_id not in failed_ids]
+    if not ok_cases:
+        example = failure_details[0] if failure_details else "未知原因"
+        raise RuntimeError(f"全部 {len(cases)} 条样本执行失败（示例：{example}）")
+
     predictions = tuple(
         guardrail.to_prediction(trace.case_id, trace.verdicts, latency_ms=trace.elapsed_ms)
         for trace in traces
     )
     report = attach_trace_metrics(
         compute(
-            cases,
+            ok_cases,
             predictions,
             config,
             certifications=certifications_of(guardrail, certifications_dir),
         ),
-        cases,
+        ok_cases,
         traces,
     )
 
     emit("saving", len(traces), total)
-    items = build_items(cases=cases, traces=traces, guardrail_version=guardrail.version)
+    items = build_items(cases=ok_cases, traces=traces, guardrail_version=guardrail.version)
     directory = save_run(runs_root / config.run_id, config=config, items=items, report=report)
     return load_run(directory)

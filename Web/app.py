@@ -99,7 +99,27 @@ def tools() -> list[dict]:
 
 @app.get("/api/runs")
 def runs() -> list[dict]:
-    return [summary.model_dump(mode="json") for summary in list_runs(RUNS)]
+    result = [summary.model_dump(mode="json") for summary in list_runs(RUNS)]
+    seen = {item["run_id"] for item in result}
+    for run_id, state in _RUNS.items():
+        if state.get("status") == "running" and run_id not in seen:
+            result.append(
+                {
+                    "run_id": run_id,
+                    "directory": "",
+                    "created_at": "",
+                    "model": "",
+                    "guardrail_name": "运行中",
+                    "dataset": "",
+                    "case_count": state.get("total", 0),
+                    "asr": None,
+                    "false_positive_rate": None,
+                    "f1": None,
+                    "schema_version": 0,
+                    "problem": "",
+                }
+            )
+    return result
 
 
 @app.get("/api/runs/{run_id}")
