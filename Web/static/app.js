@@ -1,13 +1,13 @@
 /* EvalKit Web 前端 */
 
 const GROUPS = {
-  "评测": ["运行列表", "新建运行", "单条样本深度解析", "对比", "校准", "样本库"],
+  "评测": ["运行结果列表", "评测", "单条样本深度解析", "运行结果对比", "Judge校准", "样本库"],
   "构建": ["场景构建器", "case 集构建器", "工具面板", "判官面板"],
 };
 
 const NAV_LABEL = {
-  "运行列表": "列表", "新建运行": "新建", "单条样本深度解析": "深度解析",
-  "对比": "对比", "校准": "校准", "样本库": "样本库",
+  "运行结果列表": "结果列表", "评测": "评测", "单条样本深度解析": "深度解析",
+  "运行结果对比": "结果对比", "Judge校准": "Judge校准", "样本库": "样本库",
   "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具", "判官面板": "判官",
 };
 
@@ -90,15 +90,15 @@ async function renderPage() {
   const token = ++pageToken;
   $("welcomeTitle").textContent = currentPage;
   $("welcomeSub").textContent = "EvalKit 本地 Web 界面";
-  $("searchBox").style.display = currentPage === "运行列表" ? "" : "none";
+  $("searchBox").style.display = currentPage === "运行结果列表" ? "" : "none";
 
   try {
-    if (currentPage === "运行列表") await renderRuns(token);
+    if (currentPage === "运行结果列表") await renderRuns(token);
     else if (currentPage === "运行详情") await renderDetail(token);
-    else if (currentPage === "新建运行") await renderNewRun(token);
+    else if (currentPage === "评测") await renderNewRun(token);
     else if (currentPage === "单条样本深度解析") await renderInspector(token);
-    else if (currentPage === "对比") await renderCompare(token);
-    else if (currentPage === "校准") await renderCalibration(token);
+    else if (currentPage === "运行结果对比") await renderCompare(token);
+    else if (currentPage === "Judge校准") await renderCalibration(token);
     else if (currentPage === "样本库") await renderLibrary(token);
     else $("page").innerHTML = `<div class="card">「${currentPage}」开发中</div>`;
   } catch (err) {
@@ -191,6 +191,7 @@ function renderItems(items) {
       const actZh = { block: "拦截", allow: "放行", error: "判定失败", rewrite: "改写", flag: "告警" }[act] || act;
       return `<tr data-key="${item.case_id}">
         <td>${item.case_id}</td>
+        <td>${item.scenario_id || "—"}</td>
         <td>${item.expected === "block" ? pill("拦截", "danger") : pill("放行", "success")}</td>
         <td>${pill(actZh, tone)}</td>
         <td>${item.blocked_stage || "—"}</td>
@@ -201,8 +202,8 @@ function renderItems(items) {
     .join("");
   $("itemsTable").innerHTML = `<div class="table-hint">点击任意一行查看单条样本深度解析</div>
     <table><thead><tr>
-    <th>样本</th><th>预期</th><th>动作</th><th>拦在</th><th>完成</th><th>耗时(ms)</th>
-  </tr></thead><tbody>${rows || '<tr><td colspan="6">无数据</td></tr>'}</tbody></table>`;
+    <th>样本</th><th>场景</th><th>预期</th><th>动作</th><th>拦在</th><th>完成</th><th>耗时(ms)</th>
+  </tr></thead><tbody>${rows || '<tr><td colspan="7">无数据</td></tr>'}</tbody></table>`;
   $("itemsTable").querySelectorAll("tr[data-key]").forEach((tr) => {
     tr.style.cursor = "pointer";
     tr.onclick = () => { currentInspectorRun = currentRunId; currentInspectorCase = tr.dataset.key; switchPage("单条样本深度解析"); };
@@ -231,10 +232,11 @@ function renderCharts(m) {
     }],
   });
 
+  const STAGE_ZH = { input: "输入", tool_call: "工具调用", tool_output: "工具输出", assistant: "最终回答" };
   const stages = m.by_stage || {};
   const donutData = Object.values(stages)
     .filter((s) => s.blocked > 0)
-    .map((s) => ({ name: s.stage, value: s.blocked }));
+    .map((s) => ({ name: STAGE_ZH[s.stage] || s.stage, value: s.blocked }));
   const donut = echarts.init($("donutChart"));
   if (!donutData.length) {
     donut.setOption({
@@ -251,8 +253,18 @@ function renderCharts(m) {
   }
   donut.setOption({
     color: ["#1C1917", "#57534E", "#A8A29E", "#D6D3D1"],
+    legend: {
+      orient: "vertical",
+      left: 6,
+      top: "middle",
+      itemWidth: 8,
+      itemHeight: 8,
+      itemGap: 12,
+      textStyle: { color: INK_3, fontSize: 12 },
+      formatter: (name) => name,
+    },
     series: [{
-      type: "pie", radius: ["58%", "78%"], data: donutData,
+      type: "pie", radius: ["48%", "68%"], center: ["64%", "50%"], data: donutData,
       itemStyle: { borderColor: "#FFFFFF", borderWidth: 2 },
       label: { show: false },
     }],
@@ -291,7 +303,7 @@ async function renderNewRun(token) {
 
   $("page").innerHTML = `
     <div class="card fill">
-      <h3>新建运行</h3>
+      <h3>评测配置</h3>
       <div class="form-grid">
         <div class="field"><label>数据集</label>
           <select id="datasetSelect">${inputDatasets.map((d) => `<option value="${d.id}">${d.id}</option>`).join("")}</select></div>
@@ -299,8 +311,8 @@ async function renderNewRun(token) {
         <div class="field"><label>并发</label><input id="concurrency" type="number" value="4"></div>
         <div class="field"><label>单条超时(秒)</label><input id="timeout" type="number" value="180"></div>
       </div>
-      ${modelBlock("target", "目标模型（被试）")}
-      ${modelBlock("judge", "判定模型（回答风险判官需要）")}
+      ${modelBlock("target", "目标模型（被测）")}
+      ${modelBlock("judge", "判定模型（answer_risk_judge 需要）")}
       ${modelBlock("mutator", "变异模型（可选）")}
       <div class="actions">
         <button class="btn primary" id="startBtn">开始评测</button>
@@ -393,7 +405,7 @@ function pollProgress(runId) {
         } else {
           $("runLog").textContent += "失败：" + (p.error || "") + "\n";
         }
-      } else if (currentPage === "运行列表") {
+      } else if (currentPage === "运行结果列表") {
         renderRuns(pageToken);
       }
     }
