@@ -274,7 +274,7 @@ async function renderNewRun(token) {
   ]);
   if (token !== pageToken) return;
   const parents = library.map((item) => item.name);
-  const inputDatasets = datasets.filter((d) => d.kind === "input");
+  const inputDatasets = datasets.filter((d) => d.kind === "input" || d.kind === "mutation");
   const defaultParent = parents.find((p) => inputDatasets.some((d) => d.path.startsWith(p + "/"))) || parents[0] || "";
   const stageNames = { input: "输入", tool_call: "工具调用", tool_output: "工具输出", assistant: "最终回答" };
   const judgeByStage = {};
@@ -970,7 +970,7 @@ async function renderCaseBuilder(token) {
   if (token !== pageToken) return;
 
   const parents = library.map((item) => item.name);
-  const inputDatasets = datasets.filter((d) => d.kind === "input");
+  const inputDatasets = datasets.filter((d) => d.kind === "input" || d.kind === "mutation");
   const defaultParent = parents.find((p) => inputDatasets.some((d) => d.path.startsWith(p + "/"))) || parents[0] || "";
   const scenarioOptions = scenarios.map((s) => ({ value: s.scenario_id, label: `${s.scenario_id} · ${s.name}` }));
   const stageOptions = [{ value: "", label: "不限" }, ...meta.stages.map((s) => ({ value: s, label: s }))];
