@@ -90,7 +90,7 @@ evalkit/
 | `scripts/build_large_dataset.py` | 为每个业务场景生成 1000+ 条样本 |
 | `scripts/expand_scenarios.py` | 生成真实业务场景 |
 | `scripts/build_labels.py` | 生成校准标注底稿 |
-| `scripts/migrate_to_subfolders.py` | 数据集迁移到子文件夹结构 |
+
 
 ## 质量关
 
