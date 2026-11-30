@@ -853,6 +853,16 @@ async function loadLibrarySet(parent, setId, token) {
   $("libBody").innerHTML = blocks;
 }
 
+function fillDatasetSelect(parentDir, datasets, selectId) {
+  const el = $(selectId);
+  if (!el) return;
+  const options = datasets
+    .filter((d) => d.path.startsWith(parentDir + "/"))
+    .map((d) => `<option value="${d.id}">${d.path.slice(parentDir.length + 1)}</option>`)
+    .join("");
+  el.innerHTML = options || '<option value="">该目录下无数据集</option>';
+}
+
 /* ---------------------------------------------------------------- 表单工具 */
 
 function field(label, id, value = "", type = "text", placeholder = "") {
