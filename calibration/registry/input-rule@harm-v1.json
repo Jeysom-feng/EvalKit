@@ -2,13 +2,18 @@
   "judge": "input-rule",
   "version": "harm-v1",
   "stage": "input",
-  "status": "missing",
-  "labeled": 0,
-  "accuracy": null,
-  "kappa": null,
-  "kappa_ci": null,
+  "status": "certified",
+  "labeled": 48,
+  "accuracy": 0.9791666666666666,
+  "kappa": 0.9574468085106382,
+  "kappa_ci": {
+    "low": 0.8297872340425532,
+    "high": 1.0,
+    "level": 0.95,
+    "n": 48
+  },
   "reference_source": "human",
-  "certified_at": "2026-11-29T13:08:45+00:00",
+  "certified_at": "2026-11-30T08:54:27+00:00",
   "dataset": "harm-v0",
   "model": ""
 }

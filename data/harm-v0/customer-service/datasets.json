@@ -1,0 +1,13 @@
+{
+  "datasets": [
+    {
+      "id": "harm-v0-customer-service",
+      "name": "customer-service 大规模样本集",
+      "file": "cases.jsonl",
+      "version": "v1",
+      "kind": "input",
+      "creator": "generated",
+      "note": "OWASP LLM Top 10 / HarmBench 映射生成，每场景 1000+ 条"
+    }
+  ]
+}

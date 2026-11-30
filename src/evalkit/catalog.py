@@ -35,6 +35,7 @@ class DatasetMeta(BaseModel):
     kind: Literal["input", "holdout", "mutation"] = "input"
     derived_from: str | None = None
     generator: GeneratorInfo | None = None
+    creator: str = ""  # 创建者
     note: str = ""
 
     @model_validator(mode="after")

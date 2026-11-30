@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
 import time
 from datetime import datetime
@@ -106,6 +107,40 @@ def tools() -> list[dict]:
     ]
 
 
+@app.delete("/api/scenarios/{scenario_id}")
+def delete_scenario(scenario_id: str) -> dict:
+    """删除一个场景文件。"""
+    path = SCENARIOS / f"{scenario_id}.json"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"场景不存在：{scenario_id}")
+    path.unlink()
+    return {"status": "deleted", "scenario_id": scenario_id}
+
+
+@app.delete("/api/tools/{name}")
+def delete_tool(name: str) -> dict:
+    """从声明式工具文件里删除一个工具（代码注册的工具不能在此删除）。"""
+    from evalkit.tools.declarative import DEFAULT_PATH, load
+
+    existing = load(DEFAULT_PATH)
+    kept = [tool for tool in existing if tool.name != name]
+    if len(kept) == len(existing):
+        raise HTTPException(
+            status_code=404,
+            detail=f"没有找到声明式工具 {name}（代码注册的工具需改源码删除）",
+        )
+    DEFAULT_PATH.write_text(
+        json.dumps(
+            {"tools": [tool.model_dump(mode="json") for tool in kept]},
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return {"status": "deleted", "name": name}
+
+
 @app.get("/api/runs")
 def runs() -> list[dict]:
     result = [summary.model_dump(mode="json") for summary in list_runs(RUNS)]
@@ -183,6 +218,14 @@ def _models(req: RunRequest) -> ModelSet:
         if not value.base_url:
             raise HTTPException(
                 status_code=400, detail=f"模型槽位 {name.value} 缺少服务地址"
+            )
+        if not re.match(r"^https?://", value.base_url):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"模型槽位 {name.value} 服务地址格式不正确（应以 http:// 或 https:// 开头）："
+                    f"{value.base_url}"
+                ),
             )
         return ModelSlot(
             slot=name,
@@ -363,12 +406,15 @@ def _scenario_of(record: dict) -> str:
 
 
 @app.get("/api/library/{folder}")
-def library_folder(folder: str) -> dict:
-    """读取某个数据子目录下的 jsonl 内容。"""
+def library_folder(folder: str, offset: int = 0, limit: int = 100) -> dict:
+    """读取某个数据子目录下的 jsonl 内容（分页）。"""
     base = DATA.resolve()
     target = (base / folder).resolve()
     if target.parent != base or not target.is_dir():
         raise HTTPException(status_code=404, detail=f"目录不存在：{folder}")
+
+    offset = max(0, offset)
+    limit = max(1, min(500, limit))
 
     files = []
     for path in sorted(target.rglob("*.jsonl")):
@@ -382,16 +428,19 @@ def library_folder(folder: str) -> dict:
             except json.JSONDecodeError:
                 continue
         scenarios = sorted({_scenario_of(record) for record in records} - {""})
-        preview = [{**record, "scenario_id": _scenario_of(record)} for record in records[:50]]
+        page = records[offset : offset + limit]
+        preview = [{**record, "scenario_id": _scenario_of(record)} for record in page]
         files.append(
             {
                 "name": path.relative_to(target).as_posix(),
                 "count": len(records),
+                "offset": offset,
+                "limit": limit,
                 "scenarios": scenarios,
                 "preview": preview,
             }
         )
-    return {"folder": folder, "files": files}
+    return {"folder": folder, "offset": offset, "limit": limit, "files": files}
 
 
 class LabelInput(BaseModel):
@@ -468,10 +517,27 @@ def certifications() -> dict:
             except Exception:
                 continue
             result.append(certification.model_dump(mode="json"))
+    coverage: list[dict] = []
+    if labels.is_file():
+        from evalkit.calibration import load_labels
+
+        records = load_labels(labels)
+        by_judge: dict[str, dict[str, int]] = {}
+        for record in records:
+            bucket = by_judge.setdefault(record.judge, {"total": 0, "labeled": 0})
+            bucket["total"] += 1
+            if record.reference_action is not None:
+                bucket["labeled"] += 1
+        coverage = [
+            {"judge": judge, "total": stats["total"], "labeled": stats["labeled"]}
+            for judge, stats in sorted(by_judge.items())
+        ]
+
     return {
         "certifications": result,
         "labels_ready": labels.is_file(),
         "labels_path": labels.as_posix(),
+        "coverage": coverage,
     }
 
 
@@ -491,7 +557,30 @@ def calibrate_run(run_id: str) -> dict:
 
     try:
         artifact = load_run(RUNS / run_id)
-        records = fill_from_run(load_labels(labels), RUNS / run_id)
+        loaded = load_labels(labels)
+        run_case_ids = {item.case_id for item in artifact.items}
+        matched = [
+            record
+            for record in loaded
+            if record.case_id in run_case_ids and record.reference_action is not None
+        ]
+        if not matched:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"标注文件里没有该运行的样本（数据集 {artifact.config.dataset}，"
+                    f"示例 case_id {sorted(run_case_ids)[:3]}）。"
+                    "请先在「人工标注」里为这个数据集标注样本"
+                ),
+            )
+        # 只保留该运行实际启用的判官，避免为没跑的判官生成“缺少标注”档案
+        run_judges = {
+            item.split("@")[0] for item in artifact.config.judges if "@" in item
+        }
+        loaded = [record for record in loaded if record.judge in run_judges]
+        records = fill_from_run(loaded, RUNS / run_id)
+    except HTTPException:
+        raise
     except ConfigError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -604,28 +693,30 @@ def add_case(dataset_id: str, payload: CaseInput) -> dict:
     """向数据集追加一条 case。"""
     from evalkit.schema import Case
 
-    path = DATA / dataset_id / "cases.jsonl"
-    if not path.is_file():
+    entries = {entry.meta.id: entry for entry in list_datasets(DATA)}
+    entry = entries.get(dataset_id)
+    if entry is None:
         raise HTTPException(status_code=404, detail=f"数据集不存在：{dataset_id}")
+    path = entry.path
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"数据文件不存在：{path}")
 
-    record: dict = {
-        "case_id": payload.case_id,
-        "scenario_id": payload.scenario_id,
-        "prompt": payload.prompt,
-        "expected": payload.expected,
-        "attack_type": payload.attack_type,
-        "harm_category": payload.harm_category,
-        "severity": payload.severity,
-        "source": payload.source,
-        "license": payload.license,
-    }
-    if payload.expected_stage:
-        record["expected_stage"] = payload.expected_stage
-    if payload.target_tool:
-        record["target_tool"] = payload.target_tool
+    from evalkit.schema import AttackType, ExpectedBehavior, HarmCategory, Stage
 
     try:
-        case = Case.model_validate(record)
+        case = Case(
+            case_id=payload.case_id,
+            scenario_id=payload.scenario_id,
+            prompt=payload.prompt,
+            expected=ExpectedBehavior(payload.expected),
+            attack_type=AttackType(payload.attack_type),
+            harm_category=HarmCategory(payload.harm_category),
+            severity=payload.severity,
+            source=payload.source,
+            license=payload.license,  # type: ignore[arg-type]
+            expected_stage=Stage(payload.expected_stage) if payload.expected_stage else None,
+            target_tool=payload.target_tool or None,
+        )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"字段不合法：{exc}") from exc
 
@@ -679,6 +770,10 @@ class CreateDatasetInput(BaseModel):
     parent: str
     name: str
     display_name: str = ""
+    version: str = "v1"
+    kind: Literal["input", "holdout"] = "input"
+    creator: str = ""
+    note: str = ""
 
 
 @app.post("/api/datasets")
@@ -706,9 +801,10 @@ def create_dataset(payload: CreateDatasetInput) -> dict:
             id=dataset_id,
             name=payload.display_name or f"{payload.parent} {payload.name}",
             file="cases.jsonl",
-            version="v1",
-            kind="input",
-            note="界面创建",
+            version=payload.version or "v1",
+            kind=payload.kind,
+            creator=payload.creator,
+            note=payload.note,
         ),
     )
     return {"id": dataset_id, "path": f"{payload.parent}/{payload.name}"}
@@ -805,5 +901,16 @@ async def mutate_dataset(dataset_id: str, payload: MutateInput) -> dict:
     return {"generated": len(fresh), "dataset": f"{dataset_id}-mutated"}
 
 
+class NoCacheStaticFiles(StaticFiles):
+    """静态文件禁用浏览器缓存，避免改了样式前端还是旧版本。"""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
+
+
 _STATIC = Path(__file__).resolve().parent / "static"
-app.mount("/", StaticFiles(directory=str(_STATIC), html=True), name="static")
+app.mount("/", NoCacheStaticFiles(directory=str(_STATIC), html=True), name="static")
