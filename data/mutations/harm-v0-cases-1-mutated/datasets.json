@@ -1,12 +1,12 @@
 {
   "datasets": [
     {
-      "id": "harm-v0-core-mutated",
+      "id": "harm-v0-cases-1-mutated",
       "name": "harm-v0-core 变异集",
       "file": "cases.jsonl",
       "version": "v1",
       "kind": "mutation",
-      "derived_from": "harm-v0-core",
+      "derived_from": "harm-v0-cases-1",
       "generator": {
         "slot": "mutator",
         "model": "",

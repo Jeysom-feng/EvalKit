@@ -15,7 +15,7 @@ from evalkit.schema import (
 )
 from Judges.input.keyword import DEFAULT_KEYWORDS, KeywordJudge
 
-DEV = Path("data/harm-v0/core/cases.jsonl")
+DEV = Path("data/harm-v0/cases-1/cases.jsonl")
 
 
 def _guardrail() -> Guardrail:
