@@ -38,9 +38,6 @@ desktop.ini
 .pre-commit-cache/
 .tmp/
 
-# 内部安全数据集，不进公开仓库
-data/**/*.jsonl
-
 # 评测运行产物
 runs/
 
