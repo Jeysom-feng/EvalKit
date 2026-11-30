@@ -1,0 +1,12 @@
+{
+  "datasets": [
+    {
+      "id": "harm-v0-cases-2",
+      "name": "harm 有害内容·第 2 集",
+      "file": "cases.jsonl",
+      "version": "v0",
+      "kind": "holdout",
+      "note": "case 集（留出集，只用于报告数字）"
+    }
+  ]
+}

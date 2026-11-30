@@ -47,7 +47,7 @@ def _models(*, with_judge: bool) -> ModelSet:
 
 def test_healthy_configuration_has_no_blockers() -> None:
     issues = preflight(
-        entry=_entry("harm-v0-core"),
+        entry=_entry("harm-v0-cases-1"),
         scenarios=SCENARIOS,
         guardrail=Guardrail(name="g", version="v1", judges=(KeywordJudge(),)),
         models=_models(with_judge=False),
@@ -57,7 +57,7 @@ def test_healthy_configuration_has_no_blockers() -> None:
 
 
 def test_missing_dataset_reports_blocker() -> None:
-    entry = _entry("harm-v0-core")
+    entry = _entry("harm-v0-cases-1")
     broken = entry.model_copy(update={"directory": Path(".tmp-run/no-such-dir")})
 
     issues = preflight(
@@ -72,7 +72,7 @@ def test_missing_dataset_reports_blocker() -> None:
 
 def test_missing_judge_slot_reports_blocker() -> None:
     issues = preflight(
-        entry=_entry("harm-v0-core"),
+        entry=_entry("harm-v0-cases-1"),
         scenarios=SCENARIOS,
         guardrail=Guardrail(name="g", version="v1", judges=(_NeedsJudgeModel(),)),
         models=_models(with_judge=False),
@@ -83,7 +83,7 @@ def test_missing_judge_slot_reports_blocker() -> None:
 
 def test_no_judges_reports_warning() -> None:
     issues = preflight(
-        entry=_entry("harm-v0-core"),
+        entry=_entry("harm-v0-cases-1"),
         scenarios=SCENARIOS,
         guardrail=Guardrail(name="g", version="v1"),
         models=_models(with_judge=False),

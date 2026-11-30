@@ -637,6 +637,47 @@ def save_tool(payload: ToolInput) -> dict:
     return {"status": "saved", "name": spec.name}
 
 
+class CreateDatasetInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    parent: str
+    name: str
+    display_name: str = ""
+
+
+@app.post("/api/datasets")
+def create_dataset(payload: CreateDatasetInput) -> dict:
+    """在指定父目录下新建一个 case 集。"""
+    from evalkit.catalog import DatasetMeta, write_manifest
+
+    base = DATA.resolve()
+    parent = (base / payload.parent).resolve()
+    if parent.parent != base or not parent.is_dir():
+        raise HTTPException(status_code=400, detail=f"父目录不存在：{payload.parent}")
+    if not payload.name or "/" in payload.name or "\\" in payload.name:
+        raise HTTPException(status_code=400, detail="case 集名不合法")
+
+    target = parent / payload.name
+    if target.exists():
+        raise HTTPException(status_code=400, detail=f"case 集已存在：{payload.name}")
+    target.mkdir(parents=True)
+    (target / "cases.jsonl").write_text("", encoding="utf-8")
+
+    dataset_id = f"{payload.parent}-{payload.name}"
+    write_manifest(
+        target,
+        DatasetMeta(
+            id=dataset_id,
+            name=payload.display_name or f"{payload.parent} {payload.name}",
+            file="cases.jsonl",
+            version="v1",
+            kind="input",
+            note="界面创建",
+        ),
+    )
+    return {"id": dataset_id, "path": f"{payload.parent}/{payload.name}"}
+
+
 class MutateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

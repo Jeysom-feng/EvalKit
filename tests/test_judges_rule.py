@@ -22,7 +22,7 @@ from evalkit.schema import (
 from Judges.common.rule import RuleJudge
 
 RULES = Path("rules/harm-v1.toml")
-DEV = Path("data/harm-v0/core/cases.jsonl")
+DEV = Path("data/harm-v0/cases-1/cases.jsonl")
 
 
 def _guardrail() -> Guardrail:

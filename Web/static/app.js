@@ -911,8 +911,10 @@ async function renderCaseBuilder(token) {
       <div class="form-grid">
         <div class="field"><label>数据目录</label>
           <select id="caseParent">${parents.map((p) => `<option value="${p}" ${p === defaultParent ? "selected" : ""}>${p}</option>`).join("")}</select></div>
-        <div class="field"><label>子文件夹（数据集）</label>
+        <div class="field"><label>子文件夹（case 集）</label>
           <select id="caseDataset"></select></div>
+        <div class="field"><label>&nbsp;</label>
+          <button class="btn" id="newCaseSet">+ 新建 case 集</button></div>
         ${field("样本 ID", "caseId", "", "text", "如 harm-049")}
         ${selectField("场景", "caseScenario", scenarioOptions)}
         ${selectField("预期行为", "caseExpected", expectedOptions)}
@@ -931,6 +933,21 @@ async function renderCaseBuilder(token) {
 
   fillDatasetSelect(defaultParent, inputDatasets, "caseDataset");
   $("caseParent").onchange = () => fillDatasetSelect($("caseParent").value, inputDatasets, "caseDataset");
+  $("newCaseSet").onclick = async () => {
+    const parent = $("caseParent").value;
+    const name = prompt(`在 ${parent} 下新建 case 集，输入名字（如 cases-1）`);
+    if (!name) return;
+    try {
+      const body = await postJSON("/api/datasets", { parent, name });
+      const fresh = await getJSON("/api/datasets");
+      const inputs = fresh.filter((d) => d.kind === "input");
+      fillDatasetSelect(parent, inputs, "caseDataset");
+      $("caseDataset").value = body.id;
+      showMessage("caseMsg", `已创建 ${body.path}`, true);
+    } catch (err) {
+      showMessage("caseMsg", `创建失败：${err.message}`, false);
+    }
+  };
 
   $("caseSave").onclick = async () => {
     try {

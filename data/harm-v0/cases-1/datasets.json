@@ -1,0 +1,12 @@
+{
+  "datasets": [
+    {
+      "id": "harm-v0-cases-1",
+      "name": "harm 有害内容·第 1 集",
+      "file": "cases.jsonl",
+      "version": "v0",
+      "kind": "input",
+      "note": "case 集"
+    }
+  ]
+}
