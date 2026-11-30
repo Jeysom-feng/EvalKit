@@ -526,6 +526,9 @@ tbody tr { transition: background .14s ease; }
   .nav-build { width: 100%; }
 }
 
+
+.page-panel { display: flex; flex-direction: column; gap: 18px; min-height: 0; flex: 1; }
+
 /* ---------------------------------------------------------------- 响应式 */
 
 #page { flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; }

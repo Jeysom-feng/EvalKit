@@ -16,6 +16,23 @@ let runTimer = null;
 
 const $ = (id) => document.getElementById(id);
 
+const pagePanels = {};
+
+function ensurePanel(name) {
+  if (!pagePanels[name]) {
+    const el = document.createElement("div");
+    el.className = "page-panel";
+    el.dataset.page = name;
+    $("page").appendChild(el);
+    pagePanels[name] = el;
+  }
+  return pagePanels[name];
+}
+
+function activePanel() {
+  return ensurePanel(currentPage);
+}
+
 async function getJSON(url) {
   const res = await fetch(url);
   if (!res.ok) {
@@ -76,11 +93,19 @@ function switchPage(name) {
 
 /* ---------------------------------------------------------------- 页面分派 */
 
-async function renderPage() {
+async function renderPage(force = false) {
   const token = ++pageToken;
   $("welcomeTitle").textContent = currentPage;
   $("welcomeSub").textContent = "EvalKit 本地 Web 界面";
   $("searchBox").style.display = currentPage === "运行结果列表" ? "" : "none";
+
+  Object.values(pagePanels).forEach((el) => {
+    el.style.display = "none";
+  });
+  const panel = ensurePanel(currentPage);
+  panel.style.display = "";
+  if (panel.dataset.rendered === "1" && !force) return;
+  panel.dataset.rendered = "1";
 
   try {
     if (currentPage === "运行结果列表") await renderRuns(token);
@@ -93,10 +118,10 @@ async function renderPage() {
     else if (currentPage === "场景构建器") await renderScenarioBuilder(token);
     else if (currentPage === "case 集构建器") await renderCaseBuilder(token);
     else if (currentPage === "工具面板") await renderToolBuilder(token);
-    else $("page").innerHTML = `<div class="card">「${currentPage}」开发中</div>`;
+    else activePanel().innerHTML = `<div class="card">「${currentPage}」开发中</div>`;
   } catch (err) {
     if (token === pageToken) {
-      $("page").innerHTML = `<div class="card">加载失败：${err.message}</div>`;
+      activePanel().innerHTML = `<div class="card">加载失败：${err.message}</div>`;
     }
   }
 }
@@ -121,7 +146,7 @@ async function renderRuns(token) {
       </tr>`;
     })
     .join("");
-  $("page").innerHTML = `<div class="card fill">
+  activePanel().innerHTML = `<div class="card fill">
     <div class="table-hint">点击任意一行查看运行详情</div>
     <table><thead><tr>
       <th>运行 ID</th><th>时间</th><th>模型</th><th>判官</th><th>数据集</th>
@@ -129,7 +154,7 @@ async function renderRuns(token) {
     </tr></thead>
     <tbody>${rows || '<tr><td colspan="9">暂无运行</td></tr>'}</tbody></table>
   </div>`;
-  $("page").querySelectorAll("tr[data-run]").forEach((tr) => {
+  activePanel().querySelectorAll("tr[data-run]").forEach((tr) => {
     tr.style.cursor = "pointer";
     tr.onclick = () => { currentRunId = tr.dataset.run; switchPage("运行详情"); };
   });
@@ -139,7 +164,7 @@ async function renderRuns(token) {
 
 async function renderDetail(token) {
   if (!currentRunId) {
-    $("page").innerHTML = `<div class="card">请先从运行列表选择一次运行</div>`;
+    activePanel().innerHTML = `<div class="card">请先从运行列表选择一次运行</div>`;
     return;
   }
   const data = await getJSON(`/api/runs/${currentRunId}`);
@@ -148,7 +173,7 @@ async function renderDetail(token) {
   const overall = m.overall || {};
   const e2e = m.end_to_end || {};
 
-  $("page").innerHTML = `
+  activePanel().innerHTML = `
     <div class="kpi-row">
       <div class="kpi wide">
         <div class="title">漏拦率 ASR</div>
@@ -301,7 +326,7 @@ async function renderNewRun(token) {
       </div>
     </div>`;
 
-  $("page").innerHTML = `
+  activePanel().innerHTML = `
     <div class="card fill">
       <h3>评测配置</h3>
       <div class="table-hint">场景由样本的 tags 绑定（如 general-chat），评测时自动按场景分组，无需手动选择。</div>
@@ -436,7 +461,7 @@ async function renderInspector(token) {
   const options = runs.map((r) => `<option value="${r.run_id}">${r.run_id}</option>`).join("");
   const selected = currentInspectorRun || (runs[0] && runs[0].run_id) || "";
 
-  $("page").innerHTML = `
+  activePanel().innerHTML = `
     <div class="card fill">
       <h3>单条样本深度解析</h3>
       <div class="form-grid">
@@ -533,7 +558,7 @@ async function renderCompare(token) {
   const runs = await getJSON("/api/runs").then((rs) => rs.filter((r) => !r.problem));
   if (token !== pageToken) return;
   const options = runs.map((r) => `<option value="${r.run_id}">${r.run_id}</option>`).join("");
-  $("page").innerHTML = `
+  activePanel().innerHTML = `
     <div class="card">
       <h3>对比</h3>
       <div class="form-grid">
@@ -612,7 +637,7 @@ async function renderCalibration(token) {
     </td>
   </tr>`).join("");
 
-  $("page").innerHTML = `
+  activePanel().innerHTML = `
     ${warn}
     <div class="card">
       <h3>校准</h3>
@@ -636,7 +661,7 @@ async function renderCalibration(token) {
       <th>判官</th><th>检查点</th><th>kappa</th><th>一致率</th><th>状态</th><th>样本</th>
     </tr></thead><tbody>${certRows || '<tr><td colspan="6">暂无档案</td></tr>'}</tbody></table></div>`;
 
-  $("page").querySelectorAll(".label-btn").forEach((btn) => {
+  activePanel().querySelectorAll(".label-btn").forEach((btn) => {
     btn.onclick = async () => {
       btn.disabled = true;
       try {
@@ -724,7 +749,7 @@ async function renderLibrary(token) {
     .map(([rule, label]) => `<label class="check"><input type="checkbox" class="mut-rule" value="${rule}" checked> ${label}</label>`)
     .join("");
 
-  $("page").innerHTML = `
+  activePanel().innerHTML = `
     <div class="card fill">
       <div class="card-head">
         <h3>样本库</h3>
@@ -927,7 +952,7 @@ async function renderScenarioBuilder(token) {
     .join("");
   const turns = Array.from({ length: 20 }, (_, i) => String(i + 1));
 
-  $("page").innerHTML = `
+  activePanel().innerHTML = `
     <div class="card fill">
       <h3>场景构建器</h3>
       <div class="table-hint">填写字段值，保存为 scenarios/{场景ID}.json；同名会覆盖</div>
@@ -987,7 +1012,7 @@ async function renderCaseBuilder(token) {
   const toolOptions = [{ value: "", label: "不指定" }, ...tools.map((t) => ({ value: t.name, label: t.name }))];
   const expectedOptions = meta.expected.map((v) => ({ value: v, label: v === "block" ? "拦截" : "放行" }));
 
-  $("page").innerHTML = `
+  activePanel().innerHTML = `
     <div class="card fill">
       <h3>case 集构建器</h3>
       <div class="table-hint">填写字段值，追加到所选数据集的 cases.jsonl</div>
@@ -1067,7 +1092,7 @@ async function renderToolBuilder(token) {
   await getJSON("/api/meta");
   if (token !== pageToken) return;
 
-  $("page").innerHTML = `
+  activePanel().innerHTML = `
     <div class="card fill">
       <h3>工具面板</h3>
       <div class="table-hint">声明式工具：只需填字段，适合「查余额 / 记一笔」这类读写状态的轻量工具</div>
@@ -1133,6 +1158,6 @@ async def transfer(environment: Environment, to: str, amount: int) -> str:
 
 /* ---------------------------------------------------------------- 入口 */
 
-$("refreshBtn").onclick = () => renderPage();
+$("refreshBtn").onclick = () => renderPage(true);
 renderNav();
 renderPage();
