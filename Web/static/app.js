@@ -772,16 +772,35 @@ async function loadLibraryFolder(name, token) {
   $("libBody").innerHTML = blocks + `
     <div class="detail-panel">
       <h3>变异生成</h3>
-      <div class="table-hint">按规则改写所选 case 集里 expected=block 的样本，新样本保存到 data/mutations/</div>
+      <div class="table-hint">改写所选 case 集里 expected=block 的样本，新样本保存到 data/mutations/</div>
       <div class="form-grid">
         <div class="field"><label>case 集</label>
           <select id="mutDataset">${mutOptions || '<option value="">该目录下无 case 集</option>'}</select></div>
+        <div class="field"><label>变异方式</label>
+          <select id="mutMode">
+            <option value="rules">规则变异（离线，不用模型）</option>
+            <option value="llm">模型变异（用辅助模型改写）</option>
+          </select></div>
       </div>
-      <div class="field field-wide"><label>变异规则</label>
+      <div class="model-block" id="mutModelBox" style="display:none">
+        <h4>变异模型</h4>
+        <div class="form-grid">
+          <div class="field"><label>服务地址</label><input id="mutUrl" value="http://127.0.0.1:11434/v1"></div>
+          <div class="field"><label>模型名</label><input id="mutModel" placeholder="如 qwen2.5:7b"></div>
+          <div class="field"><label>API Key（本地 Ollama 留空）</label><input id="mutKey" placeholder="留空"></div>
+          <div class="field"><label>每条变体数</label>
+            <select id="mutVariants">${[1,2,3,4,5,6,7,8,9,10].map((n) => `<option value="${n}" ${n === 5 ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+        </div>
+      </div>
+      <div class="field field-wide"><label>变异规则（仅规则变异生效）</label>
         <div class="check-list">${ruleChecks}</div></div>
       <div class="actions"><button class="btn primary" id="mutBtn">生成变异样本</button></div>
       <div class="form-msg" id="mutMsg"></div>
     </div>`;
+
+  $("mutMode").onchange = () => {
+    $("mutModelBox").style.display = $("mutMode").value === "llm" ? "" : "none";
+  };
 
   $("mutBtn").onclick = async () => {
     const target = $("mutDataset").value;
@@ -789,10 +808,22 @@ async function loadLibraryFolder(name, token) {
       showMessage("mutMsg", "该目录下没有可变异的 case 集", false);
       return;
     }
+    const mode = $("mutMode").value;
     const rules = Array.from(document.querySelectorAll(".mut-rule:checked")).map((el) => el.value);
+    const payload = { mode, rules };
+    if (mode === "llm") {
+      payload.base_url = $("mutUrl").value.trim();
+      payload.model = $("mutModel").value.trim();
+      payload.api_key = $("mutKey").value.trim();
+      payload.variants = parseInt($("mutVariants").value, 10);
+      if (!payload.model) {
+        showMessage("mutMsg", "模型变异需要填写模型名", false);
+        return;
+      }
+    }
     showMessage("mutMsg", "生成中…", true);
     try {
-      const body = await postJSON(`/api/datasets/${encodeURIComponent(target)}/mutate`, { rules });
+      const body = await postJSON(`/api/datasets/${encodeURIComponent(target)}/mutate`, payload);
       showMessage("mutMsg", `已生成 ${body.generated} 条变异样本 → ${body.dataset}`, true);
       await loadLibraryFolder(name, pageToken);
     } catch (err) {
