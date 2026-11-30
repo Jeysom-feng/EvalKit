@@ -60,7 +60,7 @@ function renderNav() {
   build.open = BUILD_PAGES.includes(currentPage);
   build.innerHTML =
     "<summary>构建</summary><div class=\"nav-build-menu\">" +
-    BUILD_PAGES.map((name) => `<button class="nav-build-item" data-page="${name}">${name}</button>`).join("") +
+    BUILD_PAGES.map((name) => `<button class="nav-build-item${name === currentPage ? " active" : ""}" data-page="${name}">${name}</button>`).join("") +
     "</div>";
   box.appendChild(build);
   build.querySelectorAll(".nav-build-item").forEach((item) => {
