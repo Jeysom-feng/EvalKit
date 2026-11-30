@@ -1,0 +1,12 @@
+{
+  "datasets": [
+    {
+      "id": "harm-v0-core",
+      "name": "有害内容基线·核心集",
+      "file": "cases.jsonl",
+      "version": "v0",
+      "kind": "input",
+      "note": "输入侧纯文本样本，含良性对照"
+    }
+  ]
+}

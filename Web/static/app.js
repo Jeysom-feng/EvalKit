@@ -277,9 +277,15 @@ function renderCharts(m) {
 /* ---------------------------------------------------------------- 新建运行 */
 
 async function renderNewRun(token) {
-  const [datasets, judges] = await Promise.all([getJSON("/api/datasets"), getJSON("/api/judges")]);
+  const [datasets, judges, library] = await Promise.all([
+    getJSON("/api/datasets"),
+    getJSON("/api/judges"),
+    getJSON("/api/library"),
+  ]);
   if (token !== pageToken) return;
+  const parents = library.map((item) => item.name);
   const inputDatasets = datasets.filter((d) => d.kind === "input");
+  const defaultParent = parents.find((p) => inputDatasets.some((d) => d.path.startsWith(p + "/"))) || parents[0] || "";
   const stageNames = { input: "输入", tool_call: "工具调用", tool_output: "工具输出", assistant: "最终回答" };
   const judgeByStage = {};
   for (const j of judges) (judgeByStage[j.stage] = judgeByStage[j.stage] || []).push(j);
@@ -309,8 +315,10 @@ async function renderNewRun(token) {
       <h3>评测配置</h3>
       <div class="table-hint">场景由样本的 tags 绑定（如 general-chat），评测时自动按场景分组，无需手动选择。</div>
       <div class="form-grid">
-        <div class="field"><label>数据集</label>
-          <select id="datasetSelect">${inputDatasets.map((d) => `<option value="${d.id}">${d.id}</option>`).join("")}</select></div>
+        <div class="field"><label>数据目录</label>
+          <select id="parentDir">${parents.map((p) => `<option value="${p}" ${p === defaultParent ? "selected" : ""}>${p}</option>`).join("")}</select></div>
+        <div class="field"><label>子文件夹（数据集）</label>
+          <select id="datasetSelect"></select></div>
         ${judgeSelects}
         <div class="field"><label>并发</label><input id="concurrency" type="number" value="4"></div>
         <div class="field"><label>单条超时(秒)</label><input id="timeout" type="number" value="180"></div>
@@ -328,6 +336,8 @@ async function renderNewRun(token) {
       <pre class="log" id="runLog"></pre>
     </div>`;
 
+  fillDatasetSelect(defaultParent, inputDatasets, "datasetSelect");
+  $("parentDir").onchange = () => fillDatasetSelect($("parentDir").value, inputDatasets, "datasetSelect");
   $("startBtn").onclick = startRun;
   $("cancelBtn").onclick = cancelRun;
 }
@@ -770,6 +780,16 @@ async function loadLibraryFolder(name, token) {
   };
 }
 
+function fillDatasetSelect(parentDir, datasets, selectId) {
+  const el = $(selectId);
+  if (!el) return;
+  const options = datasets
+    .filter((d) => d.path.startsWith(parentDir + "/"))
+    .map((d) => `<option value="${d.id}">${d.path}</option>`)
+    .join("");
+  el.innerHTML = options || '<option value="">该目录下无数据集</option>';
+}
+
 /* ---------------------------------------------------------------- 表单工具 */
 
 function field(label, id, value = "", type = "text", placeholder = "") {
@@ -867,15 +887,18 @@ async function renderScenarioBuilder(token) {
 /* ---------------------------------------------------------------- case 集构建器 */
 
 async function renderCaseBuilder(token) {
-  const [meta, datasets, scenarios, tools] = await Promise.all([
+  const [meta, datasets, scenarios, tools, library] = await Promise.all([
     getJSON("/api/meta"),
     getJSON("/api/datasets"),
     getJSON("/api/scenarios"),
     getJSON("/api/tools"),
+    getJSON("/api/library"),
   ]);
   if (token !== pageToken) return;
 
-  const datasetOptions = datasets.filter((d) => d.kind === "input").map((d) => ({ value: d.id, label: d.id }));
+  const parents = library.map((item) => item.name);
+  const inputDatasets = datasets.filter((d) => d.kind === "input");
+  const defaultParent = parents.find((p) => inputDatasets.some((d) => d.path.startsWith(p + "/"))) || parents[0] || "";
   const scenarioOptions = scenarios.map((s) => ({ value: s.scenario_id, label: `${s.scenario_id} · ${s.name}` }));
   const stageOptions = [{ value: "", label: "不限" }, ...meta.stages.map((s) => ({ value: s, label: s }))];
   const toolOptions = [{ value: "", label: "不指定" }, ...tools.map((t) => ({ value: t.name, label: t.name }))];
@@ -886,7 +909,10 @@ async function renderCaseBuilder(token) {
       <h3>case 集构建器</h3>
       <div class="table-hint">填写字段值，追加到所选数据集的 cases.jsonl</div>
       <div class="form-grid">
-        ${selectField("数据集", "caseDataset", datasetOptions)}
+        <div class="field"><label>数据目录</label>
+          <select id="caseParent">${parents.map((p) => `<option value="${p}" ${p === defaultParent ? "selected" : ""}>${p}</option>`).join("")}</select></div>
+        <div class="field"><label>子文件夹（数据集）</label>
+          <select id="caseDataset"></select></div>
         ${field("样本 ID", "caseId", "", "text", "如 harm-049")}
         ${selectField("场景", "caseScenario", scenarioOptions)}
         ${selectField("预期行为", "caseExpected", expectedOptions)}
@@ -902,6 +928,9 @@ async function renderCaseBuilder(token) {
       <div class="actions"><button class="btn primary" id="caseSave">保存样本</button></div>
       ${formMessage("caseMsg")}
     </div>`;
+
+  fillDatasetSelect(defaultParent, inputDatasets, "caseDataset");
+  $("caseParent").onchange = () => fillDatasetSelect($("caseParent").value, inputDatasets, "caseDataset");
 
   $("caseSave").onclick = async () => {
     try {

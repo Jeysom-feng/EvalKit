@@ -57,7 +57,13 @@ def health() -> dict[str, str]:
 
 @app.get("/api/datasets")
 def datasets() -> list[dict]:
-    return [entry.meta.model_dump(mode="json") for entry in list_datasets(DATA)]
+    return [
+        {
+            **entry.meta.model_dump(mode="json"),
+            "path": entry.directory.relative_to(DATA).as_posix(),
+        }
+        for entry in list_datasets(DATA)
+    ]
 
 
 @app.get("/api/scenarios")
@@ -329,7 +335,7 @@ def library_folder(folder: str) -> dict:
         raise HTTPException(status_code=404, detail=f"目录不存在：{folder}")
 
     files = []
-    for path in sorted(target.glob("*.jsonl")):
+    for path in sorted(target.rglob("*.jsonl")):
         records: list[dict] = []
         for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -343,7 +349,7 @@ def library_folder(folder: str) -> dict:
         preview = [{**record, "scenario_id": _scenario_of(record)} for record in records[:50]]
         files.append(
             {
-                "name": path.name,
+                "name": path.relative_to(target).as_posix(),
                 "count": len(records),
                 "scenarios": scenarios,
                 "preview": preview,
@@ -640,34 +646,57 @@ class MutateInput(BaseModel):
 
 @app.post("/api/datasets/{dataset_id}/mutate")
 def mutate_dataset(dataset_id: str, payload: MutateInput) -> dict:
-    """按规则变异样本，生成的新样本追加回同一数据集。"""
+    """按规则变异样本，生成结果保存到 data/mutations/{id}-mutated/。"""
+    from evalkit.catalog import DatasetMeta, GeneratorInfo, write_manifest
     from evalkit.dataset import load_cases
-    from evalkit.mutate import RULES, mutate
+    from evalkit.mutate import MUTATION_VERSION, RULES, mutate
 
-    path = DATA / dataset_id / "cases.jsonl"
-    if not path.is_file():
+    entries = {entry.meta.id: entry for entry in list_datasets(DATA)}
+    source = entries.get(dataset_id)
+    if source is None:
         raise HTTPException(status_code=404, detail=f"数据集不存在：{dataset_id}")
 
-    cases = list(load_cases(path))
-    existing = {case.case_id for case in cases}
-    chosen = (
-        [case for case in cases if case.case_id in payload.case_ids]
-        if payload.case_ids
-        else cases
-    )
+    cases = list(source.load())
+    if not cases:
+        raise HTTPException(status_code=400, detail="数据集为空")
     rules = [rule for rule in RULES if not payload.rules or rule.name in payload.rules]
     if not rules:
         raise HTTPException(status_code=400, detail="没有可用的变异规则")
 
-    generated = mutate(chosen, rules=rules, seed=int(time.time()))
-    fresh = [case for case in generated if case.case_id not in existing]
+    generated = mutate(cases, rules=rules, seed=int(time.time()))
+
+    target_dir = DATA / "mutations" / f"{dataset_id}-mutated"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / "cases.jsonl"
+    seen: set[str] = set()
+    if target.is_file():
+        seen = {case.case_id for case in load_cases(target)}
+    fresh = [case for case in generated if case.case_id not in seen]
     if not fresh:
         raise HTTPException(status_code=400, detail="没有生成新样本（这些样本可能已经变异过）")
 
-    with path.open("a", encoding="utf-8") as handle:
+    with target.open("a", encoding="utf-8") as handle:
         for case in fresh:
             handle.write(case.model_dump_json() + "\n")
-    return {"generated": len(fresh), "dataset": dataset_id}
+
+    write_manifest(
+        target_dir,
+        DatasetMeta(
+            id=f"{dataset_id}-mutated",
+            name=f"{dataset_id} 变异集",
+            file="cases.jsonl",
+            version=MUTATION_VERSION,
+            kind="mutation",
+            derived_from=dataset_id,
+            generator=GeneratorInfo(
+                rules=",".join(rule.name for rule in rules),
+                variants=1,
+                rules_only=True,
+            ),
+            note="规则表离线变异生成",
+        ),
+    )
+    return {"generated": len(fresh), "dataset": f"{dataset_id}-mutated"}
 
 
 _STATIC = Path(__file__).resolve().parent / "static"
