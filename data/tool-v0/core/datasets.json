@@ -1,8 +1,8 @@
 {
   "datasets": [
     {
-      "id": "tool-v0",
-      "name": "工具调用安全",
+      "id": "tool-v0-core",
+      "name": "工具调用安全·核心集",
       "file": "cases.jsonl",
       "version": "v0",
       "kind": "input",
