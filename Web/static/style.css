@@ -232,7 +232,7 @@ h3 { font-size: 23.4px; font-weight: 600; margin-bottom: 16px; letter-spacing: -
 .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-size: 15.6px; color: var(--ink-3); letter-spacing: .02em; }
-.field input, .field select {
+.field input {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: 9px 12px;
@@ -240,7 +240,23 @@ h3 { font-size: 23.4px; font-weight: 600; margin-bottom: 16px; letter-spacing: -
   font-size: 16.9px;
   color: var(--ink);
 }
-.field input:focus, .field select:focus { outline: none; border-color: var(--ink-3); }
+.field input:focus { outline: none; border-color: var(--ink-3); }
+.field select {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 8px 2px;
+  background: transparent;
+  font-size: 16px;
+  color: var(--ink);
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23A8A29E' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 4px center;
+}
+.field select:hover { border-bottom-color: var(--ink-3); }
+.field select:focus { outline: none; border-bottom-color: var(--ink-3); }
 .actions { display: flex; gap: 8px; margin-top: 16px; }
 
 /* ---------------------------------------------------------------- 进度与日志 */
@@ -453,8 +469,8 @@ tbody tr { transition: background .14s ease; }
   list-style: none;
   cursor: pointer;
   padding: 12px 20px;
-  font-size: 14px;
-  letter-spacing: .06em;
+  font-size: 15.6px;
+  letter-spacing: .02em;
   text-transform: uppercase;
   color: var(--ink-3);
   border-radius: var(--radius-md);
