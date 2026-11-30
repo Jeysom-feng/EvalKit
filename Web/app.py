@@ -173,7 +173,7 @@ _RUN_TASKS: dict[str, asyncio.Task] = {}
 
 def _entry(dataset_id: str) -> DatasetEntry:
     for entry in list_datasets(DATA):
-        if entry.meta.id == dataset_id and entry.meta.kind == "input":
+        if entry.meta.id == dataset_id:
             return entry
     raise HTTPException(status_code=404, detail=f"数据集不存在：{dataset_id}")
 
