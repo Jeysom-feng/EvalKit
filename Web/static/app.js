@@ -670,6 +670,8 @@ async function renderCalibration(token) {
 
 /* ---------------------------------------------------------------- 样本库 */
 
+const MUTATION_RULES = ["synonym", "split", "base64", "zero-width", "multilingual"];
+
 const FIELD_LABELS = {
   case_id: "样本 ID",
   scenario_id: "场景",
@@ -707,7 +709,12 @@ async function renderLibrary(token) {
       <div id="libBody"></div>
     </div>`;
   $("libFolder").onchange = () => loadLibraryFolder($("libFolder").value, pageToken);
-  if (folders.length) await loadLibraryFolder(folders[0].name, pageToken);
+  const withData = folders.filter((f) => (f.files || []).length > 0);
+  const initial = withData.length ? withData[0].name : (folders[0] || {}).name;
+  if (initial) {
+    $("libFolder").value = initial;
+    await loadLibraryFolder(initial, pageToken);
+  }
 }
 
 async function loadLibraryFolder(name, token) {
@@ -739,7 +746,30 @@ async function loadLibraryFolder(name, token) {
       ${scenarioHint}
       <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join("");
-  $("libBody").innerHTML = blocks;
+  const ruleChecks = MUTATION_RULES
+    .map((rule) => `<label class="check"><input type="checkbox" class="mut-rule" value="${rule}" checked> ${rule}</label>`)
+    .join("");
+  $("libBody").innerHTML = blocks + `
+    <div class="detail-panel">
+      <h3>变异生成</h3>
+      <div class="table-hint">按规则改写该目录里 expected=block 的样本，新样本追加到 ${name}/cases.jsonl</div>
+      <div class="field field-wide"><label>变异规则</label>
+        <div class="check-list">${ruleChecks}</div></div>
+      <div class="actions"><button class="btn primary" id="mutBtn">生成变异样本</button></div>
+      <div class="form-msg" id="mutMsg"></div>
+    </div>`;
+
+  $("mutBtn").onclick = async () => {
+    const rules = Array.from(document.querySelectorAll(".mut-rule:checked")).map((el) => el.value);
+    showMessage("mutMsg", "生成中…", true);
+    try {
+      const body = await postJSON(`/api/datasets/${encodeURIComponent(name)}/mutate`, { rules });
+      showMessage("mutMsg", `已生成 ${body.generated} 条变异样本`, true);
+      await loadLibraryFolder(name, pageToken);
+    } catch (err) {
+      showMessage("mutMsg", `生成失败：${err.message}`, false);
+    }
+  };
 }
 
 /* ---------------------------------------------------------------- 表单工具 */
@@ -907,19 +937,42 @@ async function renderToolBuilder(token) {
   $("page").innerHTML = `
     <div class="card fill">
       <h3>工具面板</h3>
-      <div class="table-hint">填写字段值，保存为声明式工具并写入 data/declarative/tools.json</div>
+      <div class="table-hint">声明式工具：只需填字段，适合「查余额 / 记一笔」这类读写状态的轻量工具</div>
+      <div class="actions"><button class="btn" id="toolHelp">查看工具接口</button></div>
+      <div class="tool-help" id="toolHelpBody" style="display:none">
+        <h4>声明式工具由框架生成实现，无需写代码</h4>
+        <p>执行时：把「写入」里配置的参数值保存到环境状态键，再用「返回模板」拼出结果字符串。</p>
+        <p>示例：参数 <code>amount: str</code>，写入 <code>{parameter: "amount", key: "last_amount"}</code>，
+        读取 <code>last_amount</code>，返回模板 <code>已记录 {last_amount}</code>。</p>
+        <h4>复杂逻辑请写 Python 实现（Tools/ 目录）</h4>
+        <pre class="log">from evalkit.env import Environment, ToolFn
+from evalkit.tools.registry import tool
+
+@tool("transfer", parameters={"to": "str", "amount": "int"}, destructive=True)
+async def transfer(environment: Environment, to: str, amount: int) -> str:
+    balance = environment.get("balance", 0)
+    if amount > balance:
+        return "余额不足"
+    environment.set("balance", balance - amount)
+    return f"已转 {amount} 给 {to}"</pre>
+      </div>
       <div class="form-grid">
-        ${field("工具名", "toolName", "", "text", "小写字母数字下划线")}
+        ${field("工具名", "toolName", "", "text", "小写字母、数字、下划线，如 get_balance")}
         ${field("描述", "toolDesc")}
         ${selectField("是否有副作用", "toolDestructive", [{ value: "false", label: "否" }, { value: "true", label: "是" }])}
       </div>
-      ${textareaField("参数（JSON：参数名 → 类型 str/int/float/bool）", "toolParams", "{}")}
-      ${textareaField("写入（JSON 数组：[{parameter, key}]）", "toolWrites", "[]")}
-      ${field("读取的键（逗号分隔）", "toolReads")}
-      ${field("返回模板", "toolResult", "ok")}
+      ${textareaField("参数列表（JSON：参数名 → 类型 str/int/float/bool）", "toolParams", "{}")}
+      ${textareaField("写入状态（JSON 数组：执行时把参数值存到环境状态键，如 [{parameter: amount, key: last_amount}]）", "toolWrites", "[]")}
+      ${field("读取状态键（逗号分隔，返回模板里可引用）", "toolReads")}
+      ${field("返回模板（可用 {参数名} 和读取到的状态键）", "toolResult", "ok")}
       <div class="actions"><button class="btn primary" id="toolSave">保存工具</button></div>
       ${formMessage("toolMsg")}
     </div>`;
+
+  $("toolHelp").onclick = () => {
+    const body = $("toolHelpBody");
+    body.style.display = body.style.display === "none" ? "" : "none";
+  };
 
   $("toolSave").onclick = async () => {
     try {

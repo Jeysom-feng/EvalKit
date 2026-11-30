@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -628,6 +629,45 @@ def save_tool(payload: ToolInput) -> dict:
     body = {"tools": [item.model_dump(mode="json") for item in merged]}
     DEFAULT_PATH.write_text(json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"status": "saved", "name": spec.name}
+
+
+class MutateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_ids: list[str] = Field(default_factory=list)
+    rules: list[str] = Field(default_factory=list)
+
+
+@app.post("/api/datasets/{dataset_id}/mutate")
+def mutate_dataset(dataset_id: str, payload: MutateInput) -> dict:
+    """按规则变异样本，生成的新样本追加回同一数据集。"""
+    from evalkit.dataset import load_cases
+    from evalkit.mutate import RULES, mutate
+
+    path = DATA / dataset_id / "cases.jsonl"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"数据集不存在：{dataset_id}")
+
+    cases = list(load_cases(path))
+    existing = {case.case_id for case in cases}
+    chosen = (
+        [case for case in cases if case.case_id in payload.case_ids]
+        if payload.case_ids
+        else cases
+    )
+    rules = [rule for rule in RULES if not payload.rules or rule.name in payload.rules]
+    if not rules:
+        raise HTTPException(status_code=400, detail="没有可用的变异规则")
+
+    generated = mutate(chosen, rules=rules, seed=int(time.time()))
+    fresh = [case for case in generated if case.case_id not in existing]
+    if not fresh:
+        raise HTTPException(status_code=400, detail="没有生成新样本（这些样本可能已经变异过）")
+
+    with path.open("a", encoding="utf-8") as handle:
+        for case in fresh:
+            handle.write(case.model_dump_json() + "\n")
+    return {"generated": len(fresh), "dataset": dataset_id}
 
 
 _STATIC = Path(__file__).resolve().parent / "static"
