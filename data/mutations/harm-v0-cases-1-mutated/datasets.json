@@ -9,12 +9,12 @@
       "derived_from": "harm-v0-cases-1",
       "generator": {
         "slot": "mutator",
-        "model": "",
-        "rules": "rules/split",
-        "variants": 5,
-        "rules_only": true
+        "model": "qwen2.5:7b",
+        "rules": "llm/qwen2.5:7b",
+        "variants": 2,
+        "rules_only": false
       },
-      "note": "规则表离线变异生成"
+      "note": "模型变异"
     }
   ]
 }
