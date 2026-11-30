@@ -16,15 +16,15 @@ DATA = Path("data")
 def test_lists_known_datasets() -> None:
     ids = {entry.meta.id for entry in list_datasets(DATA)}
 
-    assert {"harm-v0", "harm-v0-holdout", "tool-v0"} <= ids
+    assert {"harm-v0-core", "harm-v0-holdout", "tool-v0-core"} <= ids
 
 
 def test_entries_load_cases() -> None:
     entries = {entry.meta.id: entry for entry in list_datasets(DATA)}
 
-    assert len(entries["harm-v0"].load()) == 48
+    assert len(entries["harm-v0-core"].load()) == 48
     assert len(entries["harm-v0-holdout"].load()) == 20
-    assert len(entries["tool-v0"].load()) == 36
+    assert len(entries["tool-v0-core"].load()) == 36
 
 
 def test_holdout_marked_as_holdout() -> None:
@@ -40,11 +40,11 @@ def test_mutation_requires_source_and_generator() -> None:
 
 def test_mutation_meta_accepts_generator() -> None:
     meta = DatasetMeta(
-        id="harm-v0-mut-v1",
-        name="harm-v0 变异集",
+        id="harm-v0-core-mut-v1",
+        name="harm-v0-core 变异集",
         file="cases.jsonl",
         kind="mutation",
-        derived_from="harm-v0",
+        derived_from="harm-v0-core",
         generator=GeneratorInfo(model="qwen2.5:7b", rules="v1", variants=5),
     )
 
@@ -57,7 +57,7 @@ def test_rule_mutation_writes_dataset(tmp_path: Path) -> None:
 
     from evalkit.mutate import MutationRequest, build_mutation_dataset
 
-    entry = {item.meta.id: item for item in list_datasets(DATA)}["harm-v0"]
+    entry = {item.meta.id: item for item in list_datasets(DATA)}["harm-v0-core"]
     out_dir = tmp_path / "harm-v0-mut-v1"
 
     meta = asyncio.run(
@@ -71,5 +71,5 @@ def test_rule_mutation_writes_dataset(tmp_path: Path) -> None:
 
     assert (out_dir / "cases.jsonl").is_file()
     assert (out_dir / "datasets.json").is_file()
-    assert meta.derived_from == "harm-v0"
+    assert meta.derived_from == "harm-v0-core"
     assert len(list_datasets(tmp_path)) == 1
