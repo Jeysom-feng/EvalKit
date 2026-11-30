@@ -180,11 +180,15 @@ def _entry(dataset_id: str) -> DatasetEntry:
 
 def _models(req: RunRequest) -> ModelSet:
     def slot(name: SlotName, value: SlotInput) -> ModelSlot:
+        if not value.base_url:
+            raise HTTPException(
+                status_code=400, detail=f"模型槽位 {name.value} 缺少服务地址"
+            )
         return ModelSlot(
             slot=name,
             base_url=value.base_url,
             model=value.model,
-            api_key=value.api_key or "ollama",  # 本地模型不需要真实密钥
+            api_key=value.api_key or "ollama",  # 本地模型无密钥时占位
         )
 
     assistants = [slot(SlotName.JUDGE, req.judge), slot(SlotName.MUTATOR, req.mutator)]
