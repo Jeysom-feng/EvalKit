@@ -304,9 +304,10 @@ async function renderNewRun(token) {
     <div class="model-block">
       <h4>${title}</h4>
       <div class="form-grid">
-        <div class="field"><label>服务地址</label><input id="${prefix}Url" value="http://127.0.0.1:11434/v1"></div>
-        <div class="field"><label>模型名</label><input id="${prefix}Model" placeholder="${prefix === "target" ? "qwen2.5:7b" : "留空则不启用"}"></div>
-        <div class="field"><label>密钥（可选）</label><input id="${prefix}Key" placeholder="留空"></div>
+        <div class="field"><label>服务地址</label>
+          <input id="${prefix}Url" placeholder="OpenAI 兼容地址，如 https://api.deepseek.com/v1"></div>
+        <div class="field"><label>模型名</label><input id="${prefix}Model" placeholder="${prefix === "target" ? "如 deepseek-chat" : "留空则不启用"}"></div>
+        <div class="field"><label>API Key</label><input id="${prefix}Key" placeholder="云端服务必填；本地模型可留空"></div>
       </div>
     </div>`;
 
@@ -785,9 +786,11 @@ async function loadLibraryFolder(name, token) {
       <div class="model-block" id="mutModelBox" style="display:none">
         <h4>变异模型</h4>
         <div class="form-grid">
-          <div class="field"><label>服务地址</label><input id="mutUrl" value="http://127.0.0.1:11434/v1"></div>
-          <div class="field"><label>模型名</label><input id="mutModel" placeholder="如 qwen2.5:7b"></div>
-          <div class="field"><label>API Key（本地 Ollama 留空）</label><input id="mutKey" placeholder="留空"></div>
+          <div class="field"><label>服务地址</label>
+            <input id="mutUrl" placeholder="OpenAI 兼容地址，如 https://api.deepseek.com/v1"></div>
+          <div class="field"><label>模型名</label><input id="mutModel" placeholder="如 deepseek-chat"></div>
+          <div class="field"><label>API Key</label>
+            <input id="mutKey" placeholder="云端服务必填；本地模型可留空"></div>
           <div class="field"><label>每条变体数</label>
             <select id="mutVariants">${[1,2,3,4,5,6,7,8,9,10].map((n) => `<option value="${n}" ${n === 5 ? "selected" : ""}>${n}</option>`).join("")}</select></div>
         </div>
