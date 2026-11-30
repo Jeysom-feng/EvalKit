@@ -681,13 +681,18 @@ def create_dataset(payload: CreateDatasetInput) -> dict:
 class MutateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    case_ids: list[str] = Field(default_factory=list)
+    mode: str = "rules"  # rules | llm
     rules: list[str] = Field(default_factory=list)
+    case_ids: list[str] = Field(default_factory=list)
+    base_url: str = "http://127.0.0.1:11434/v1"
+    model: str = ""
+    api_key: str = ""
+    variants: int = 5
 
 
 @app.post("/api/datasets/{dataset_id}/mutate")
-def mutate_dataset(dataset_id: str, payload: MutateInput) -> dict:
-    """按规则变异样本，生成结果保存到 data/mutations/{id}-mutated/。"""
+async def mutate_dataset(dataset_id: str, payload: MutateInput) -> dict:
+    """变异样本；规则模式离线运行，模型模式需要辅助模型。"""
     from evalkit.catalog import DatasetMeta, GeneratorInfo, write_manifest
     from evalkit.dataset import load_cases
     from evalkit.mutate import MUTATION_VERSION, RULES, mutate
@@ -700,11 +705,34 @@ def mutate_dataset(dataset_id: str, payload: MutateInput) -> dict:
     cases = list(source.load())
     if not cases:
         raise HTTPException(status_code=400, detail="数据集为空")
-    rules = [rule for rule in RULES if not payload.rules or rule.name in payload.rules]
-    if not rules:
-        raise HTTPException(status_code=400, detail="没有可用的变异规则")
 
-    generated = mutate(cases, rules=rules, seed=int(time.time()))
+    if payload.mode == "llm":
+        if not payload.model:
+            raise HTTPException(status_code=400, detail="模型变异需要填写模型名")
+        from evalkit.mutate import LlmMutator
+        from evalkit.runner.model import LlmModel, ModelConfig
+
+        llm = LlmModel(
+            ModelConfig(
+                base_url=payload.base_url,
+                model=payload.model,
+                api_key=payload.api_key or "ollama",
+            )
+        )
+        mutator = LlmMutator(llm, variants=max(1, min(10, payload.variants)))
+        try:
+            generated = await mutator.mutate(cases)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"模型变异失败：{exc}") from exc
+        finally:
+            await mutator.close()
+        mode_note = f"llm/{payload.model}"
+    else:
+        rules = [rule for rule in RULES if not payload.rules or rule.name in payload.rules]
+        if not rules:
+            raise HTTPException(status_code=400, detail="没有可用的变异规则")
+        generated = mutate(cases, rules=rules, seed=int(time.time()))
+        mode_note = "rules/" + ",".join(rule.name for rule in rules)
 
     target_dir = DATA / "mutations" / f"{dataset_id}-mutated"
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -730,11 +758,12 @@ def mutate_dataset(dataset_id: str, payload: MutateInput) -> dict:
             kind="mutation",
             derived_from=dataset_id,
             generator=GeneratorInfo(
-                rules=",".join(rule.name for rule in rules),
-                variants=1,
-                rules_only=True,
+                model=payload.model,
+                rules=mode_note,
+                variants=max(1, min(10, payload.variants)),
+                rules_only=payload.mode != "llm",
             ),
-            note="规则表离线变异生成",
+            note="模型变异" if payload.mode == "llm" else "规则表离线变异生成",
         ),
     )
     return {"generated": len(fresh), "dataset": f"{dataset_id}-mutated"}

@@ -2,7 +2,7 @@
   "datasets": [
     {
       "id": "harm-v0-cases-1-mutated",
-      "name": "harm-v0-core 变异集",
+      "name": "harm-v0-cases-1 变异集",
       "file": "cases.jsonl",
       "version": "v1",
       "kind": "mutation",
@@ -10,8 +10,8 @@
       "generator": {
         "slot": "mutator",
         "model": "",
-        "rules": "synonym",
-        "variants": 1,
+        "rules": "rules/split",
+        "variants": 5,
         "rules_only": true
       },
       "note": "规则表离线变异生成"
