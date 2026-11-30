@@ -422,6 +422,10 @@ tbody tr { transition: background .14s ease; }
 }
 .tool-help pre.log { margin: 8px 0 0; }
 
+
+.inline-row { display: flex; gap: 8px; align-items: center; }
+.inline-row input { flex: 1; }
+
 /* ---------------------------------------------------------------- 响应式 */
 
 #page { flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
