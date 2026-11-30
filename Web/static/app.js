@@ -317,7 +317,6 @@ async function renderNewRun(token) {
       </div>
       ${modelBlock("target", "目标模型（被测）")}
       ${modelBlock("judge", "判定模型（answer_risk_judge 需要）")}
-      ${modelBlock("mutator", "变异模型（可选）")}
       <div class="actions">
         <button class="btn primary" id="startBtn">开始评测</button>
         <button class="btn" id="cancelBtn" style="display:none">取消</button>
@@ -349,7 +348,6 @@ async function startRun() {
     judges,
     target: slot("target"),
     judge: slot("judge"),
-    mutator: slot("mutator"),
     concurrency: parseInt($("concurrency").value || "4", 10),
     case_timeout_s: parseFloat($("timeout").value || "180"),
   };
@@ -725,7 +723,7 @@ async function loadLibraryFolder(name, token) {
     $("libBody").innerHTML = '<div class="table-hint">该目录下没有 jsonl 数据</div>';
     return;
   }
-  const columns = columnsOf(f.preview[0] || {});
+  const columns = columnsOf((files[0] || {}).preview ? files[0].preview[0] || {} : {});
   const blocks = files.map((f) => {
     const head = columns.map(([, label]) => `<th>${label}</th>`).join("");
     const rows = f.preview.map((record) => {
