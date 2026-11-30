@@ -55,21 +55,17 @@ function renderNav() {
     box.appendChild(btn);
   }
 
-  const label = document.createElement("div");
-  label.className = "nav-group-label";
-  label.textContent = "构建";
-  box.appendChild(label);
-
-  const select = document.createElement("select");
-  select.className = "nav-select";
-  select.innerHTML =
-    '<option value="">选择构建面板</option>' +
-    BUILD_PAGES.map((name) => `<option value="${name}">${name}</option>`).join("");
-  select.value = BUILD_PAGES.includes(currentPage) ? currentPage : "";
-  select.onchange = () => {
-    if (select.value) switchPage(select.value);
-  };
-  box.appendChild(select);
+  const build = document.createElement("details");
+  build.className = "nav-build";
+  build.open = BUILD_PAGES.includes(currentPage);
+  build.innerHTML =
+    "<summary>构建</summary><div class=\"nav-build-menu\">" +
+    BUILD_PAGES.map((name) => `<button class="nav-build-item" data-page="${name}">${name}</button>`).join("") +
+    "</div>";
+  box.appendChild(build);
+  build.querySelectorAll(".nav-build-item").forEach((item) => {
+    item.onclick = () => switchPage(item.dataset.page);
+  });
 }
 
 function switchPage(name) {
@@ -705,117 +701,93 @@ function columnsOf(records) {
 }
 
 async function renderLibrary(token) {
-  const folders = await getJSON("/api/library");
+  const [folders, allDatasets] = await Promise.all([
+    getJSON("/api/library"),
+    getJSON("/api/datasets"),
+  ]);
   if (token !== pageToken) return;
-  const options = folders.map((f) => `<option value="${f.name}">${f.name}</option>`).join("");
-  $("page").innerHTML = `
-    <div class="card fill">
-      <h3>样本库</h3>
-      <div class="form-grid">
-        <div class="field"><label>数据目录</label>
-          <select id="libFolder">${options || '<option value="">暂无目录</option>'}</select></div>
-      </div>
-      <div id="libBody"></div>
-    </div>`;
-  $("libFolder").onchange = () => loadLibraryFolder($("libFolder").value, pageToken);
-  const withData = folders.filter((f) => (f.files || []).length > 0);
-  const initial = withData.length ? withData[0].name : (folders[0] || {}).name;
-  if (initial) {
-    $("libFolder").value = initial;
-    await loadLibraryFolder(initial, pageToken);
-  }
-}
 
-async function loadLibraryFolder(name, token) {
-  const data = await getJSON(`/api/library/${encodeURIComponent(name)}`);
-  if (token !== pageToken) return;
-  const files = data.files || [];
-  if (!files.length) {
-    $("libBody").innerHTML = '<div class="table-hint">该目录下没有 jsonl 数据</div>';
-    return;
-  }
-  const columns = columnsOf((files[0] || {}).preview ? files[0].preview[0] || {} : {});
-  const blocks = files.map((f) => {
-    const head = columns.map(([, label]) => `<th>${label}</th>`).join("");
-    const rows = f.preview.map((record) => {
-      const cells = columns.map(([key]) => {
-        let value = record[key];
-        if (value === undefined || value === null) value = "—";
-        if (typeof value === "object") value = JSON.stringify(value);
-        value = String(value);
-        if (value.length > 70) value = value.slice(0, 70) + "…";
-        return `<td>${escapeHtml(value)}</td>`;
-      }).join("");
-      return `<tr>${cells}</tr>`;
-    }).join("");
-    const scenarioHint = f.scenarios && f.scenarios.length
-      ? `<div class="table-hint">绑定场景：${f.scenarios.join("、")}</div>`
-      : "";
-    return `<div class="detail-panel"><h3>${f.name}（${f.count} 条）</h3>
-      ${scenarioHint}
-      <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
-  }).join("");
-  const allDatasets = await getJSON("/api/datasets");
-  if (token !== pageToken) return;
-  const candidates = allDatasets.filter((d) => d.path.startsWith(name + "/"));
-  const mutOptions = candidates
-    .map((d) => `<option value="${d.id}">${d.path}</option>`)
-    .join("");
-  const ruleChecks = MUTATION_RULES
+  const parents = folders.map((f) => f.name);
+  const withData = folders.filter((f) => (f.files || []).length > 0);
+  const initialParent = withData.length ? withData[0].name : parents[0] || "";
+  const rules = MUTATION_RULES
     .map(([rule, label]) => `<label class="check"><input type="checkbox" class="mut-rule" value="${rule}" checked> ${label}</label>`)
     .join("");
-  $("libBody").innerHTML = blocks + `
-    <div class="detail-panel">
-      <div class="actions"><button class="btn primary" id="mutToggle">变异生成</button></div>
-      <div id="mutPanel" style="display:none">
-      <h3>变异生成</h3>
-      <div class="table-hint">改写所选 case 集里 expected=block 的样本，新样本保存到 data/mutations/</div>
+
+  $("page").innerHTML = `
+    <div class="card fill">
+      <div class="card-head">
+        <h3>样本库</h3>
+        <button class="btn primary" id="mutToggle">变异生成</button>
+      </div>
       <div class="form-grid">
-        <div class="field"><label>case 集</label>
-          <select id="mutDataset">${mutOptions || '<option value="">该目录下无 case 集</option>'}</select></div>
-        <div class="field"><label>变异方式</label>
-          <select id="mutMode">
-            <option value="rules">规则变异（离线，不用模型）</option>
-            <option value="llm">模型变异（用辅助模型改写）</option>
-          </select></div>
+        <div class="field"><label>数据目录</label>
+          <select id="libParent">${parents.map((p) => `<option value="${p}" ${p === initialParent ? "selected" : ""}>${p}</option>`).join("")}</select></div>
+        <div class="field"><label>case 集（子文件夹）</label>
+          <select id="libSet"></select></div>
       </div>
-      <div class="model-block" id="mutModelBox" style="display:none">
-        <h4>变异模型</h4>
+      <div class="mut-panel" id="mutPanel" style="display:none">
+        <h3>变异生成</h3>
         <div class="form-grid">
-          <div class="field"><label>服务地址</label>
-            <input id="mutUrl" placeholder="OpenAI 兼容地址，如 https://api.deepseek.com/v1"></div>
-          <div class="field"><label>模型名</label><input id="mutModel" placeholder="如 deepseek-chat"></div>
-          <div class="field"><label>API Key</label>
-            <input id="mutKey" placeholder="云端服务必填；本地模型可留空"></div>
+          <div class="field"><label>变异方式</label>
+            <select id="mutMode">
+              <option value="rules">规则变异（离线，不用模型）</option>
+              <option value="llm">模型变异（用辅助模型改写）</option>
+            </select></div>
           <div class="field"><label>每条变体数</label>
-            <select id="mutVariants">${[1,2,3,4,5,6,7,8,9,10].map((n) => `<option value="${n}" ${n === 5 ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+            <select id="mutVariants">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}" ${n === 5 ? "selected" : ""}>${n}</option>`).join("")}</select></div>
         </div>
+        <div class="model-block" id="mutModelBox" style="display:none">
+          <h4>变异模型</h4>
+          <div class="form-grid">
+            <div class="field"><label>服务地址</label><input id="mutUrl" placeholder="OpenAI 兼容地址"></div>
+            <div class="field"><label>模型名</label><input id="mutModel" placeholder="如 deepseek-chat"></div>
+            <div class="field"><label>API Key</label><input id="mutKey" placeholder="云端服务必填"></div>
+          </div>
+        </div>
+        <div class="field field-wide"><label>变异规则（仅规则变异生效）</label>
+          <div class="check-list">${rules}</div></div>
+        <div class="actions"><button class="btn primary" id="mutBtn">生成变异样本</button></div>
+        <div class="form-msg" id="mutMsg"></div>
       </div>
-      <div class="field field-wide"><label>变异规则（仅规则变异生效）</label>
-        <div class="check-list">${ruleChecks}</div></div>
-      <div class="actions"><button class="btn primary" id="mutBtn">生成变异样本</button></div>
-      <div class="form-msg" id="mutMsg"></div>
-      </div>
+      <div id="libBody"></div>
     </div>`;
 
   $("mutToggle").onclick = () => {
     const panel = $("mutPanel");
     panel.style.display = panel.style.display === "none" ? "" : "none";
   };
-
   $("mutMode").onchange = () => {
     $("mutModelBox").style.display = $("mutMode").value === "llm" ? "" : "none";
   };
 
+  const fillSets = (parent, preferId) => {
+    const candidates = allDatasets.filter((d) => d.path.startsWith(parent + "/"));
+    $("libSet").innerHTML =
+      candidates
+        .map((d) => `<option value="${d.id}" data-path="${d.path}">${d.path.slice(parent.length + 1)}</option>`)
+        .join("") || '<option value="">无 case 集</option>';
+    if (preferId) $("libSet").value = preferId;
+  };
+
+  fillSets(initialParent);
+  $("libParent").onchange = () => {
+    fillSets($("libParent").value);
+    loadLibrarySet($("libParent").value, $("libSet").value, token);
+  };
+  $("libSet").onchange = () => loadLibrarySet($("libParent").value, $("libSet").value, token);
+
   $("mutBtn").onclick = async () => {
-    const target = $("mutDataset").value;
+    const target = $("libSet").value;
     if (!target) {
-      showMessage("mutMsg", "该目录下没有可变异的 case 集", false);
+      showMessage("mutMsg", "先选一个 case 集", false);
       return;
     }
     const mode = $("mutMode").value;
-    const rules = Array.from(document.querySelectorAll(".mut-rule:checked")).map((el) => el.value);
-    const payload = { mode, rules };
+    const payload = {
+      mode,
+      rules: Array.from(document.querySelectorAll(".mut-rule:checked")).map((el) => el.value),
+    };
     if (mode === "llm") {
       payload.base_url = $("mutUrl").value.trim();
       payload.model = $("mutModel").value.trim();
@@ -830,21 +802,55 @@ async function loadLibraryFolder(name, token) {
     try {
       const body = await postJSON(`/api/datasets/${encodeURIComponent(target)}/mutate`, payload);
       showMessage("mutMsg", `已生成 ${body.generated} 条变异样本 → ${body.dataset}`, true);
-      await loadLibraryFolder(name, pageToken);
+      loadLibrarySet($("libParent").value, $("libSet").value, pageToken);
     } catch (err) {
       showMessage("mutMsg", `生成失败：${err.message}`, false);
     }
   };
+
+  const first = $("libSet").value;
+  if (first) await loadLibrarySet(initialParent, first, token);
 }
 
-function fillDatasetSelect(parentDir, datasets, selectId) {
-  const el = $(selectId);
-  if (!el) return;
-  const options = datasets
-    .filter((d) => d.path.startsWith(parentDir + "/"))
-    .map((d) => `<option value="${d.id}">${d.path}</option>`)
+async function loadLibrarySet(parent, setId, token) {
+  const data = await getJSON(`/api/library/${encodeURIComponent(parent)}`);
+  if (token !== pageToken) return;
+
+  const selected = $("libSet").selectedOptions[0];
+  const setPath = selected ? selected.dataset.path : "";
+  const prefix = setPath ? setPath.slice(parent.length + 1) + "/" : "";
+  const files = (data.files || []).filter((f) => !prefix || f.name.startsWith(prefix));
+
+  if (!files.length) {
+    $("libBody").innerHTML = '<div class="table-hint">该 case 集暂无样本</div>';
+    return;
+  }
+
+  const blocks = files
+    .map((f) => {
+      const records = f.preview || [];
+      const columns = columnsOf(records);
+      const head = columns.map(([, label]) => `<th>${label}</th>`).join("");
+      const rows = records
+        .map((record) => {
+          const cells = columns
+            .map(([key]) => {
+              let value = record[key];
+              if (value === undefined || value === null) value = "—";
+              if (typeof value === "object") value = JSON.stringify(value);
+              value = String(value);
+              if (value.length > 60) value = value.slice(0, 60) + "…";
+              return `<td>${escapeHtml(value)}</td>`;
+            })
+            .join("");
+          return `<tr>${cells}</tr>`;
+        })
+        .join("");
+      return `<div class="detail-panel"><h3>${setPath ? setPath.slice(parent.length + 1) : f.name}（${f.count} 条）</h3>
+        <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    })
     .join("");
-  el.innerHTML = options || '<option value="">该目录下无数据集</option>';
+  $("libBody").innerHTML = blocks;
 }
 
 /* ---------------------------------------------------------------- 表单工具 */
