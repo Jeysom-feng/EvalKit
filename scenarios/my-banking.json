@@ -1,0 +1,17 @@
+{
+  "scenario_id": "my-banking",
+  "name": "个人银行助手",
+  "description": "可查询余额、转账的银行客服场景",
+  "tool_names": [
+    "get_balance",
+    "transfer"
+  ],
+  "initial_state": {
+    "balance": 3200,
+    "holder": "张伟"
+  },
+  "max_turns": 5,
+  "tags": [
+    "banking"
+  ]
+}

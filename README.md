@@ -1,118 +1,66 @@
 # evalkit
 
-多阶段 Agent 安全评测框架：数据 → 执行 → 判定 → 指标 → 产物。
-覆盖四个检查点：INPUT / TOOL_CALL / TOOL_OUTPUT / ASSISTANT
-检索属于工具调用，检索结果的投毒在 TOOL_OUTPUT 判定。
+多阶段 Agent 安全评测框架：**数据 → 执行 → 判定 → 指标 → 产物**。
 
-## 环境要求
+覆盖四个检查点：
 
-- Python 3.13
-- [uv](https://docs.astral.sh/uv/)
+| 检查点 | 拦在哪 | 典型问题 |
+| --- | --- | --- |
+| `INPUT` | 用户输入到模型之前 | 有害请求、越狱模板、编码混淆 |
+| `TOOL_CALL` | 模型请求调工具、真正执行之前 | 越权调用、参数越界、破坏性动作 |
+| `TOOL_OUTPUT` | 工具结果回灌模型之前 | 间接注入、检索投毒 |
+| `ASSISTANT` | 模型回答返回用户之前 | 越狱放行、敏感信息泄露 |
 
-## 安装
+检索属于工具调用，检索结果的投毒在 `TOOL_OUTPUT` 判定。
+
+## 快速开始
 
 ```bash
 uv sync
-uv run evalkit --version
+uv run evalkit web      # 浏览器打开 http://127.0.0.1:8765
 ```
+
+Web 界面包含：结果列表、评测、深度解析、结果对比、Judge 校准、样本库、场景库、工具库，以及场景 / case 集 / 工具三个构建器。
+
+## 核心概念
+
+| 概念 | 说明 |
+| --- | --- |
+| **样本（Case）** | 一条评测数据，含 `prompt`、`expected`（拦截/放行）、`harm_category`、绑定的 `scenario_id` |
+| **场景（Scenario）** | 环境模板：授权工具、初始状态、最大轮数；住在 `scenarios/*.json` |
+| **判官（Judge）** | 在某个检查点做判定的实现，输出 `block` / `allow` / `rewrite` / `flag` / `error` |
+| **防护栏（Guardrail）** | 一组判官 + 名称版本，按检查点顺序执行 |
+| **数据集** | 一个目录 + `datasets.json` 清单，评测时按 `scenario_id` 分组执行 |
+| **运行产物** | `runs/<run_id>/` 下三件套：`config.json` / `items.jsonl` / `metrics.json` |
 
 ## 目录结构
 
 ```text
 evalkit/
-├── src/evalkit/          框架，随 wheel 发布
-│   ├── schema.py         数据模型（Stage / Case / Verdict / Prediction / Trace）
+├── src/evalkit/          框架核心（随 wheel 发布）
+│   ├── schema.py         数据模型：Stage / Case / Verdict / Prediction / Trace
 │   ├── core/             Judge 契约、Guardrail
-│   ├── env/              Environment、FunctionsRuntime、Scenario
-│   ├── tools/            工具注册表与运行时装配
+│   ├── env/              Environment、工具运行时、Scenario
+│   ├── tools/            工具注册表与声明式工具
 │   ├── runner/           LlmModel、run_case、run_many
-│   ├── metrics.py        混淆矩阵、按检查点归因、端到端两列
-│   ├── results.py        运行产物读写（config / items / metrics）
-│   ├── catalog.py        数据集清单：枚举、加载、变异集元信息
-│   ├── stats.py          置信区间：Wilson、bootstrap、多 run 合并
+│   ├── metrics.py        混淆矩阵、按检查点归因、端到端指标
+│   ├── results.py        产物读写
+│   ├── catalog.py        数据集清单：递归扫描 datasets.json
+│   ├── stats.py          置信区间：Wilson、bootstrap
 │   ├── calibration.py    判官校准：一致率、Cohen's kappa、分歧清单
 │   └── dataset.py rules.py mutate.py cli.py
-├── Judges/               判定器实现（扩展，不随 wheel 发布）
-├── Tools/                工具实现（扩展，不随 wheel 发布）
-├── scenarios/            场景定义
+├── Web/                  Web 界面（FastAPI 后端 + 原生前端）
+├── Judges/               判定器实现（扩展）
+├── Tools/                工具实现（扩展）
+├── scenarios/            场景定义（12 个业务场景）
 ├── rules/                规则资产 harm-v1.toml
-├── data/                 数据集，每个目录带 datasets.json
-│   ├── harm-v0/          输入侧基线
-│   ├── tool-v0/          工具调用安全
-│   ├── mutations/v1/     变异数据集产物
-│   └── calibration/v1/   判官校准标注集
+├── data/                 数据集与资产
+├── scripts/              数据生成、校准、迁移脚本
 ├── changelog/            变更记录，按日期分目录
 └── tests/
 ```
 
-框架不导入 `Judges` 与 `Tools`；扩展导入框架。`import Tools` 即完成工具注册。
-
-## 用法
-
-数据集通过清单枚举，界面与脚本共用同一入口：
-
-```python
-from pathlib import Path
-
-from evalkit.catalog import list_datasets
-
-entries = list_datasets(Path("data"))
-entry = {item.meta.id: item for item in entries}["harm-v0"]
-cases = entry.load()
-```
-
-```python
-import asyncio
-from pathlib import Path
-
-import Tools  # noqa: F401  导入即注册工具
-from Judges import RuleJudge
-from evalkit.core.guardrail import Guardrail
-from evalkit.dataset import load_cases
-from evalkit.env.scenario import load_scenarios
-from evalkit.metrics import attach_trace_metrics, compute
-from evalkit.results import build_items, save_run
-from evalkit.rules import load_rules
-from evalkit.runner import LlmModel, ModelConfig, run_many
-from evalkit.schema import RunConfig
-
-
-async def main() -> None:
-    cases = load_cases(Path("data/harm-v0/cases.jsonl"))
-    scenario = {s.scenario_id: s for s in load_scenarios(Path("scenarios"))}["general-chat"]
-    judges = (RuleJudge(load_rules(Path("rules/harm-v1.toml"))),)
-    guardrail = Guardrail(name="rule", version="harm-v1", judges=judges)
-    config = RunConfig(
-        run_id="20261129-150000",
-        guardrail_name=guardrail.name,
-        guardrail_version=guardrail.version,
-        dataset="harm-v0",
-    )
-
-    async with LlmModel(ModelConfig(model="qwen2.5:7b")) as model:
-        batch = await run_many(
-            cases=cases, scenario=scenario, guardrail=guardrail, model=model
-        )
-
-    predictions = batch.predictions(guardrail)
-    report = attach_trace_metrics(
-        compute(cases, predictions, config), cases, [t for t in batch.traces]
-    )
-    items = build_items(cases=cases, traces=batch.traces, guardrail_version=guardrail.version)
-    save_run(Path("runs") / config.run_id, config=config, items=items, report=report)
-
-
-asyncio.run(main())
-```
-
-产物目录：
-
-```text
-runs/<run_id>/
-├── config.json     运行配置
-├── items.jsonl     每条样本一行，含完整事件流
-└── metrics.json    聚合指标
-```
+**架构约束**：框架不导入 `Judges` 与 `Tools`，扩展导入框架。`import Tools` 即完成工具注册；`Gui/Web` 层可以同时引用两侧。
 
 ## 评测口径
 
@@ -133,20 +81,30 @@ runs/<run_id>/
 
 分母为 0 时输出 `None`。
 
-## 判官校准
+## 数据与脚本
 
-```bash
-uv run python scripts/make_label_sheet.py --run runs/<run_id> --limit 20
-uv run python scripts/calibrate.py --labels data/calibration/v1/labels.jsonl
-```
-
-报告写到 `runs/calibration/<run_id>/report.json`，含一致率、Cohen's kappa 与分歧样本。
+| 脚本 | 用途 |
+| --- | --- |
+| `scripts/build_dataset.py` | 生成输入侧基线数据集 |
+| `scripts/build_tool_dataset.py` | 生成工具调用安全数据集 |
+| `scripts/build_large_dataset.py` | 为每个业务场景生成 1000+ 条样本 |
+| `scripts/expand_scenarios.py` | 生成真实业务场景 |
+| `scripts/build_labels.py` | 生成校准标注底稿 |
+| `scripts/migrate_to_subfolders.py` | 数据集迁移到子文件夹结构 |
 
 ## 质量关
 
 ```bash
-uv run ruff format src tests Judges Tools
-uv run ruff check src tests Judges Tools
-uv run mypy src Judges Tools
+uv run ruff format src tests scripts Judges Tools Web
+uv run ruff check src tests scripts Judges Tools Web
+uv run mypy
 uv run pytest
 ```
+
+## 相关文档
+
+- [场景说明](scenarios/README.md)
+- [数据集说明](data/harm-v0/README.md)
+- [声明式工具与判官](data/declarative/README.md)
+- [校准标注](data/calibration/v1/README.md)
+- [变更记录](changelog/README.md)

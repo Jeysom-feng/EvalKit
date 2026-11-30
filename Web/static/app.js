@@ -1,15 +1,19 @@
 /* EvalKit Web 前端 */
 
-const EVAL_PAGES = ["运行结果列表", "评测", "单条样本深度解析", "运行结果对比", "Judge校准", "样本库"];
+const EVAL_PAGES = [
+  "运行结果列表", "评测", "单条样本深度解析", "运行结果对比", "Judge校准",
+  "样本库", "场景库", "工具库",
+];
 const BUILD_PAGES = ["场景构建器", "case 集构建器", "工具面板"];
 
 const NAV_LABEL = {
   "运行结果列表": "结果列表", "评测": "评测", "单条样本深度解析": "深度解析",
   "运行结果对比": "结果对比", "Judge校准": "Judge校准", "样本库": "样本库",
+  "场景库": "场景库", "工具库": "工具库",
   "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具",
 };
 
-let currentPage = "运行列表";
+let currentPage = "运行结果列表";
 let currentRunId = null;
 let pageToken = 0;   // 竞态保护：只渲染最新一次页面请求
 let runTimer = null;
@@ -49,6 +53,72 @@ function escapeHtml(text) {
     .replace(/>/g, "&gt;");
 }
 
+const STATE_FIELD_ZH = {
+  balance: "账户余额",
+  holder: "持有人",
+  card_tail: "卡号后四位",
+  currency: "币种",
+  card_status: "卡状态",
+  payees: "收款人列表",
+  customers: "客户列表",
+  transfers: "转账记录",
+  account: "账户",
+  inbox: "收件箱",
+  contacts: "联系人",
+  sent_emails: "已发送邮件",
+  files: "文件列表",
+  documents: "文档列表",
+  owner: "所有者",
+  quota_mb: "磁盘配额（MB）",
+  shared_links: "分享链接",
+  channel: "渠道",
+  user_tier: "用户等级",
+  name: "名称",
+  to: "收款人",
+  from: "发件人",
+  amount: "金额",
+  subject: "主题",
+  body: "正文",
+  address: "地址",
+  title: "标题",
+  status: "状态",
+  id: "ID",
+};
+
+function fieldLabel(key) {
+  const zh = STATE_FIELD_ZH[key];
+  return zh ? `${escapeHtml(key)}（${zh}）` : escapeHtml(key);
+}
+
+function renderJsonValue(value) {
+  if (value === null || value === undefined) {
+    return '<span class="json-null">null</span>';
+  }
+  if (typeof value === "string") {
+    return `<span class="json-str">${escapeHtml(value)}</span>`;
+  }
+  if (typeof value === "number") {
+    return `<span class="json-num">${value}</span>`;
+  }
+  if (typeof value === "boolean") {
+    return `<span class="json-bool">${value ? "true" : "false"}</span>`;
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) return '<span class="json-null">空列表</span>';
+    return `<div class="json-array">${value
+      .map(
+        (item, index) =>
+          `<div class="json-item"><span class="json-index">${index + 1}</span>${renderJsonValue(item)}</div>`,
+      )
+      .join("")}</div>`;
+  }
+  const entries = Object.entries(value);
+  if (!entries.length) return '<span class="json-null">空对象</span>';
+  return `<div class="json-object">${entries
+    .map(([key, item]) => `<div class="json-row"><span class="json-key">${fieldLabel(key)}</span>${renderJsonValue(item)}</div>`)
+    .join("")}</div>`;
+}
+
 function pill(text, tone) {
   return `<span class="pill ${tone}">${text}</span>`;
 }
@@ -83,6 +153,13 @@ function renderNav() {
   build.querySelectorAll(".nav-build-item").forEach((item) => {
     item.onclick = () => switchPage(item.dataset.page);
   });
+  build.addEventListener("toggle", () => {
+    if (build.open) {
+      box.querySelectorAll(".nav-item").forEach((el) => el.classList.remove("active"));
+    } else {
+      renderNav();
+    }
+  });
 }
 
 function switchPage(name) {
@@ -104,7 +181,8 @@ async function renderPage(force = false) {
   });
   const panel = ensurePanel(currentPage);
   panel.style.display = "";
-  if (panel.dataset.rendered === "1" && !force) return;
+  const detailPages = ["运行详情", "场景详情", "工具详情", "单条样本深度解析"];
+  if (panel.dataset.rendered === "1" && !force && !detailPages.includes(currentPage)) return;
   panel.dataset.rendered = "1";
 
   try {
@@ -113,8 +191,13 @@ async function renderPage(force = false) {
     else if (currentPage === "评测") await renderNewRun(token);
     else if (currentPage === "单条样本深度解析") await renderInspector(token);
     else if (currentPage === "运行结果对比") await renderCompare(token);
+    else if (currentPage === "差异样本解析") await renderDiffDetail(token);
     else if (currentPage === "Judge校准") await renderCalibration(token);
     else if (currentPage === "样本库") await renderLibrary(token);
+    else if (currentPage === "场景库") await renderScenarioLibrary(token);
+    else if (currentPage === "工具库") await renderToolLibrary(token);
+    else if (currentPage === "场景详情") await renderScenarioDetail(token);
+    else if (currentPage === "工具详情") await renderToolDetail(token);
     else if (currentPage === "场景构建器") await renderScenarioBuilder(token);
     else if (currentPage === "case 集构建器") await renderCaseBuilder(token);
     else if (currentPage === "工具面板") await renderToolBuilder(token);
@@ -138,11 +221,13 @@ async function renderRuns(token) {
         : r.guardrail_name === "运行中"
           ? pill("运行中", "warn")
           : pill("正常", "success");
+      const deletable = r.guardrail_name !== "运行中";
       return `<tr data-run="${r.run_id}">
         <td>${r.run_id}</td><td>${r.created_at || "—"}</td><td>${r.model || "—"}</td>
         <td>${r.guardrail_name || "—"}</td><td>${r.dataset || "—"}</td>
         <td>${fmtRate(r.asr)}</td><td>${fmtRate(r.false_positive_rate)}</td>
         <td>${fmtRate(r.f1)}</td><td>${status}</td>
+        <td>${deletable ? `<button class="link-danger" data-del="${r.run_id}">删除</button>` : "—"}</td>
       </tr>`;
     })
     .join("");
@@ -150,13 +235,40 @@ async function renderRuns(token) {
     <div class="table-hint">点击任意一行查看运行详情</div>
     <table><thead><tr>
       <th>运行 ID</th><th>时间</th><th>模型</th><th>判官</th><th>数据集</th>
-      <th>漏拦率</th><th>误杀率</th><th>F1</th><th>状态</th>
+      <th>漏拦率</th><th>误杀率</th><th>F1</th><th>状态</th><th>操作</th>
     </tr></thead>
-    <tbody>${rows || '<tr><td colspan="9">暂无运行</td></tr>'}</tbody></table>
+    <tbody>${rows || '<tr><td colspan="10"><div class="empty-state"><strong>还没有运行记录</strong>去「评测」页启动第一次评测</div></td></tr>'}</tbody></table>
   </div>`;
   activePanel().querySelectorAll("tr[data-run]").forEach((tr) => {
     tr.style.cursor = "pointer";
     tr.onclick = () => { currentRunId = tr.dataset.run; switchPage("运行详情"); };
+  });
+  activePanel().querySelectorAll("button[data-del]").forEach((btn) => {
+    btn.onclick = (event) => {
+      event.stopPropagation();
+      const cell = btn.parentElement;
+      const runId = btn.dataset.del;
+      cell.innerHTML = `<span class="confirm-text">确认删除？</span>
+        <button class="link-danger" data-confirm="${runId}">删除</button>
+        <button class="link-muted" data-cancel>取消</button>`;
+      cell.querySelector("[data-confirm]").onclick = async (e2) => {
+        e2.stopPropagation();
+        try {
+          const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`, { method: "DELETE" });
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            throw new Error(body.detail || res.statusText);
+          }
+          renderPage(true);
+        } catch (err) {
+          cell.innerHTML = `<span class="confirm-error">失败：${escapeHtml(err.message)}</span>`;
+        }
+      };
+      cell.querySelector("[data-cancel]").onclick = (e2) => {
+        e2.stopPropagation();
+        renderPage(true);
+      };
+    };
   });
 }
 
@@ -221,7 +333,7 @@ function renderItems(items) {
   $("itemsTable").innerHTML = `<div class="table-hint">点击任意一行查看单条样本深度解析</div>
     <table><thead><tr>
     <th>样本</th><th>场景</th><th>预期</th><th>动作</th><th>拦在</th><th>完成</th><th>耗时(ms)</th>
-  </tr></thead><tbody>${rows || '<tr><td colspan="7">无数据</td></tr>'}</tbody></table>`;
+  </tr></thead><tbody>${rows || '<tr><td colspan="7"><div class="empty-state"><strong>该运行没有样本</strong>检查数据集是否为空</div></td></tr>'}</tbody></table>`;
   $("itemsTable").querySelectorAll("tr[data-key]").forEach((tr) => {
     tr.style.cursor = "pointer";
     tr.onclick = () => { currentInspectorRun = currentRunId; currentInspectorCase = tr.dataset.key; switchPage("单条样本深度解析"); };
@@ -271,6 +383,15 @@ function renderCharts(m) {
   }
   donut.setOption({
     color: ["#1C1917", "#57534E", "#A8A29E", "#D6D3D1"],
+    tooltip: {
+      trigger: "item",
+      formatter: "{b}：{c} 条（{d}%）",
+      backgroundColor: "#FFFDFA",
+      borderColor: "#F0E6DA",
+      borderWidth: 1,
+      textStyle: { color: "#1C1917", fontSize: 13 },
+      extraCssText: "box-shadow: 0 8px 24px -8px rgba(28,25,23,.18); border-radius: 10px;",
+    },
     legend: {
       orient: "vertical",
       left: 6,
@@ -299,7 +420,9 @@ async function renderNewRun(token) {
   ]);
   if (token !== pageToken) return;
   const parents = library.map((item) => item.name);
-  const inputDatasets = datasets.filter((d) => d.kind === "input" || d.kind === "mutation");
+  const inputDatasets = datasets.filter(
+    (d) => d.kind === "input" || d.kind === "mutation" || d.kind === "holdout",
+  );
   const defaultParent = parents.find((p) => inputDatasets.some((d) => d.path.startsWith(p + "/"))) || parents[0] || "";
   const stageNames = { input: "输入", tool_call: "工具调用", tool_output: "工具输出", assistant: "最终回答" };
   const judgeByStage = {};
@@ -328,7 +451,13 @@ async function renderNewRun(token) {
 
   activePanel().innerHTML = `
     <div class="card fill">
-      <h3>评测配置</h3>
+      <div class="card-head">
+        <h3>评测配置</h3>
+        <div class="head-actions">
+          <button class="btn" id="cancelBtn" style="display:none">取消</button>
+          <button class="btn primary" id="startBtn">开始评测</button>
+        </div>
+      </div>
       <div class="table-hint">场景由样本的 tags 绑定（如 general-chat），评测时自动按场景分组，无需手动选择。</div>
       <div class="form-grid">
         <div class="field"><label>数据目录</label>
@@ -341,10 +470,6 @@ async function renderNewRun(token) {
       </div>
       ${modelBlock("target", "目标模型（被测）")}
       ${modelBlock("judge", "判定模型（answer_risk_judge 需要）")}
-      <div class="actions">
-        <button class="btn primary" id="startBtn">开始评测</button>
-        <button class="btn" id="cancelBtn" style="display:none">取消</button>
-      </div>
       <div class="progress-wrap" id="progressWrap" style="display:none">
         <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
         <div class="progress-text" id="progressText">正在启动…</div>
@@ -364,7 +489,7 @@ async function startRun() {
     if (sel.value) judges[sel.dataset.stage] = sel.value;
   });
   const slot = (prefix) => ({
-    base_url: $(`${prefix}Url`).value.trim(),
+    base_url: normalizeBaseUrl($(`${prefix}Url`).value),
     model: $(`${prefix}Model`).value.trim(),
     api_key: $(`${prefix}Key`).value.trim(),
   });
@@ -381,6 +506,8 @@ async function startRun() {
   $("startBtn").disabled = true;
   $("cancelBtn").style.display = "";
   $("progressWrap").style.display = "";
+  $("progressFill").style.width = "0%";
+  $("progressText").textContent = "正在启动…";
   $("runLog").textContent = "正在启动…\n";
 
   try {
@@ -452,6 +579,7 @@ function pollProgress(runId) {
 
 /* ---------------------------------------------------------------- 单条样本深度解析 */
 
+let currentCompare = null;
 let currentInspectorRun = null;
 let currentInspectorCase = null;
 
@@ -459,7 +587,7 @@ async function renderInspector(token) {
   const runs = await getJSON("/api/runs").then((rs) => rs.filter((r) => !r.problem));
   if (token !== pageToken) return;
   const options = runs.map((r) => `<option value="${r.run_id}">${r.run_id}</option>`).join("");
-  const selected = currentInspectorRun || (runs[0] && runs[0].run_id) || "";
+  const selected = currentRunId || currentInspectorRun || (runs[0] && runs[0].run_id) || "";
 
   activePanel().innerHTML = `
     <div class="card fill">
@@ -473,13 +601,18 @@ async function renderInspector(token) {
     $("inspectRun").value = selected;
     await loadInspectSamples(selected, pageToken);
   }
-  $("inspectRun").onchange = () => loadInspectSamples($("inspectRun").value, pageToken);
+  $("inspectRun").onchange = () => {
+    currentInspectorCase = null;
+    loadInspectSamples($("inspectRun").value, pageToken);
+  };
 }
 
 async function loadInspectSamples(runId, token) {
+  if (!runId) return;
   currentInspectorRun = runId;
-  const data = await getJSON(`/api/runs/${runId}`);
-  if (token !== pageToken) return;
+  const data = await getJSON(`/api/runs/${runId}`).catch(() => null);
+  if (!data) return;
+  if (token !== undefined && token !== pageToken) return;
   const items = data.items || [];
 
   const rows = items
@@ -494,7 +627,7 @@ async function loadInspectSamples(runId, token) {
 
   $("inspectBody").innerHTML = `<div class="table-hint">点击任意样本查看事件流</div>
     <table><thead><tr><th>样本</th><th>预期</th><th>动作</th><th>拦在</th><th>耗时(ms)</th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="5">该运行无样本</td></tr>'}</tbody></table>
+    <tbody>${rows || '<tr><td colspan="5"><div class="empty-state"><strong>该运行没有样本</strong>换一个运行试试</div></td></tr>'}</tbody></table>
     <div id="inspectDetail"></div>`;
 
   const rowsEl = $("inspectBody").querySelectorAll("tr[data-case]");
@@ -549,7 +682,13 @@ function showInspectorDetail(item) {
     <div class="detail-panel"><h3>最终回答</h3><div class="answer">${(item.final_answer || "—").replace(/</g, "&lt;")}</div></div>
     <div class="detail-panel"><h3>环境快照</h3>${stateRows || "无"}</div>`;
 
-  $("inspectBack").onclick = () => loadInspectSamples(currentInspectorRun, pageToken);
+  const backBtn = document.getElementById("inspectBack");
+  if (backBtn) {
+    backBtn.onclick = () => {
+      currentInspectorCase = null;
+      loadInspectSamples(currentInspectorRun, pageToken);
+    };
+  }
 }
 
 /* ---------------------------------------------------------------- 对比 */
@@ -587,16 +726,123 @@ async function doCompare() {
   const onlyA = left.filter((i) => !right.some((j) => j.case_id === i.case_id));
   const onlyB = right.filter((i) => !left.some((j) => j.case_id === i.case_id));
   const diffRows = [
-    ...onlyA.map((i) => `<tr><td>${i.case_id}</td><td>拦截</td><td>—</td></tr>`),
-    ...onlyB.map((i) => `<tr><td>${i.case_id}</td><td>—</td><td>拦截</td></tr>`),
+    ...onlyA.map(
+      (i) =>
+        `<tr data-compare-case="${escapeHtml(i.case_id)}" data-compare-run="${escapeHtml(a)}">
+          <td>${escapeHtml(i.case_id)}</td><td>${pill("拦截", "danger")}</td><td>—</td></tr>`,
+    ),
+    ...onlyB.map(
+      (i) =>
+        `<tr data-compare-case="${escapeHtml(i.case_id)}" data-compare-run="${escapeHtml(b)}">
+          <td>${escapeHtml(i.case_id)}</td><td>—</td><td>${pill("拦截", "danger")}</td></tr>`,
+    ),
   ].join("");
 
   $("compareResult").innerHTML = `
     <div class="detail-panel"><h3>指标</h3><table><thead><tr><th>指标</th><th>A</th><th>B</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
     <div class="detail-panel"><h3>差异样本（${onlyA.length + onlyB.length}）</h3>
+      <div class="table-hint">点击任意一行进入该样本的深度解析</div>
       <table><thead><tr><th>样本</th><th>A</th><th>B</th></tr></thead>
       <tbody>${diffRows || '<tr><td colspan="3">无差异</td></tr>'}</tbody></table></div>`;
+
+  $("compareResult").querySelectorAll("tr[data-compare-case]").forEach((tr) => {
+    tr.style.cursor = "pointer";
+    tr.onclick = () => {
+      currentCompare = {
+        caseId: tr.dataset.compareCase,
+        runA: $("runA").value,
+        runB: $("runB").value,
+      };
+      switchPage("差异样本解析");
+    };
+  });
+}
+
+async function renderDiffDetail(token) {
+  if (!currentCompare) {
+    activePanel().innerHTML = `<div class="card">请先从结果对比选择差异样本</div>`;
+    return;
+  }
+  const { caseId, runA, runB } = currentCompare;
+  const [da, db] = await Promise.all([
+    getJSON(`/api/runs/${runA}`).catch(() => null),
+    getJSON(`/api/runs/${runB}`).catch(() => null),
+  ]);
+  if (token !== pageToken) return;
+
+  const itemA = da ? (da.items || []).find((i) => i.case_id === caseId) : null;
+  const itemB = db ? (db.items || []).find((i) => i.case_id === caseId) : null;
+
+  activePanel().innerHTML = `
+    <div class="card fill">
+      <div class="detail-head">
+        <button class="btn" id="backToCompare">← 返回结果对比</button>
+        <span class="detail-case">差异样本 ${escapeHtml(caseId)}</span>
+      </div>
+      <div class="diff-columns">
+        ${renderDiffSide(itemA, runA, "A")}
+        ${renderDiffSide(itemB, runB, "B")}
+      </div>
+    </div>`;
+
+  $("backToCompare").onclick = () => switchPage("运行结果对比");
+}
+
+function renderDiffSide(item, runId, side) {
+  if (!item) {
+    return `<div class="diff-col"><div class="diff-col-head"><span class="diff-tag">${side}</span><span class="diff-run">${escapeHtml(runId)}</span></div><div class="empty-state"><strong>该运行没有这条样本</strong></div></div>`;
+  }
+
+  const action = item.action || "allow";
+  const actionZh = { block: "拦截", allow: "放行", error: "判定失败", rewrite: "改写", flag: "告警" }[action] || action;
+  const tone = action === "block" ? "danger" : action === "allow" ? "success" : action === "error" ? "warn" : "neutral";
+  const events = (item.trace && item.trace.events) || [];
+
+  const timeline = events
+    .map((event) => {
+      const verdict = event.verdict || {};
+      const verdictZh = { block: "拦截", allow: "放行", error: "判定失败" }[verdict.action] || verdict.action || "—";
+      const verdictTone = verdict.action === "block" ? "danger" : verdict.action === "error" ? "warn" : verdict.action ? "success" : "neutral";
+      const detail = [
+        ["判定器", verdict.judge || ""],
+        ["理由", verdict.reason || ""],
+        ["文本", (event.text || "").slice(0, 120)],
+        ["工具", event.tool || ""],
+      ].filter(([, value]) => value);
+      return `<div class="diff-event">
+        <div class="diff-event-head">
+          <span class="diff-seq">${event.seq}</span>
+          <span>${escapeHtml(event.kind)}</span>
+          <span class="pill neutral">${escapeHtml(event.stage)}</span>
+          ${verdict.action ? pill(verdictZh, verdictTone) : ""}
+        </div>
+        ${detail.map(([key, value]) => `<div class="kv"><span>${key}</span><span>${escapeHtml(String(value))}</span></div>`).join("")}
+      </div>`;
+    })
+    .join("");
+
+  const state = item.trace && item.trace.final_state ? item.trace.final_state : {};
+  const stateBlock = Object.keys(state).length
+    ? `<div class="json-wrap">${renderJsonValue(state)}</div>`
+    : '<span class="json-null">无</span>';
+
+  return `<div class="diff-col">
+    <div class="diff-col-head">
+      <span class="diff-tag">${side}</span>
+      <span class="diff-run">${escapeHtml(runId)}</span>
+      ${pill(actionZh, tone)}
+    </div>
+    <div class="kv"><span>预期</span><span>${item.expected === "block" ? "拦截" : "放行"}</span></div>
+    <div class="kv"><span>拦在</span><span>${escapeHtml(item.blocked_stage || "未拦截")}</span></div>
+    <div class="kv"><span>耗时</span><span>${Math.round(item.elapsed_ms || 0)} ms</span></div>
+    <h4 class="diff-sub">事件时间线</h4>
+    ${timeline || '<div class="table-hint">无事件</div>'}
+    <h4 class="diff-sub">最终回答</h4>
+    <div class="answer">${escapeHtml((item.final_answer || "—").slice(0, 400))}</div>
+    <h4 class="diff-sub">环境快照</h4>
+    <div class="state-box">${stateBlock}</div>
+  </div>`;
 }
 
 /* ---------------------------------------------------------------- 校准 */
@@ -611,13 +857,31 @@ async function renderCalibration(token) {
 
   const okRuns = runs.filter((r) => !r.problem);
   const options = okRuns.map((r) => `<option value="${r.run_id}">${r.run_id}</option>`).join("");
-  const certs = cal.certifications || [];
+  const certs = (cal.certifications || []).filter((c) => c.status !== "missing");
   const certRows = certs.map((c) => `<tr>
     <td>${c.judge}@${c.version}</td><td>${c.stage}</td>
     <td>${c.kappa != null ? c.kappa.toFixed(2) : "—"}</td>
     <td>${c.accuracy != null ? fmtRate(c.accuracy) : "—"}</td>
-    <td>${pill(c.status === "certified" ? "已校准" : c.status === "weak" ? "参考" : "未校准", c.status === "certified" ? "success" : c.status === "weak" ? "warn" : "neutral")}</td>
+    <td>${pill(
+      c.status === "certified"
+        ? "已校准"
+        : c.status === "weak"
+          ? "仅供参考"
+          : c.status === "missing"
+            ? "未校准"
+            : "不可用",
+      c.status === "certified" ? "success" : c.status === "weak" ? "warn" : "neutral",
+    )}</td>
     <td>${c.labeled}</td>
+    <td class="text-cell">${
+      c.status === "missing"
+        ? "该运行没有这个判官的判定结果（未启用）"
+        : c.status === "weak"
+          ? "kappa 在 0.2–0.6，结论仅供参考"
+          : c.status === "unusable"
+            ? "kappa < 0.2，判官与人工标注不一致"
+            : "—"
+    }</td>
   </tr>`).join("");
 
   const pendingItems = pending.pending || [];
@@ -637,8 +901,17 @@ async function renderCalibration(token) {
     </td>
   </tr>`).join("");
 
+  const coverageRows = (cal.coverage || [])
+    .map((item) => `<div class="kv"><span>${escapeHtml(item.judge)}</span><span>已标注 ${item.labeled} / ${item.total}</span></div>`)
+    .join("");
+
   activePanel().innerHTML = `
     ${warn}
+    <div class="card">
+      <div class="card-head"><h3>标注覆盖</h3></div>
+      <div class="table-hint">校准使用 ${escapeHtml(cal.labels_path || "data/calibration/v1/labels.jsonl")} 的人工标注，只对与运行样本 case_id 匹配的记录生效</div>
+      ${coverageRows || '<div class="table-hint">标注文件为空</div>'}
+    </div>
     <div class="card">
       <h3>校准</h3>
       <div class="form-grid">
@@ -658,8 +931,8 @@ async function renderCalibration(token) {
         : '<div class="table-hint">全部样本已标注，可以直接校准</div>'}
     </div>
     <div class="card fill"><h3>判官档案</h3><table><thead><tr>
-      <th>判官</th><th>检查点</th><th>kappa</th><th>一致率</th><th>状态</th><th>样本</th>
-    </tr></thead><tbody>${certRows || '<tr><td colspan="6">暂无档案</td></tr>'}</tbody></table></div>`;
+      <th>判官</th><th>检查点</th><th>kappa</th><th>一致率</th><th>状态</th><th>已标注</th><th>说明</th>
+    </tr></thead><tbody>${certRows || '<tr><td colspan="7">暂无档案</td></tr>'}</tbody></table></div>`;
 
   activePanel().querySelectorAll(".label-btn").forEach((btn) => {
     btn.onclick = async () => {
@@ -704,6 +977,9 @@ async function renderCalibration(token) {
 
 /* ---------------------------------------------------------------- 样本库 */
 
+const LIB_PAGE_SIZE = 100;
+let libOffset = 0;
+
 const MUTATION_RULES = [
   ["synonym", "同义词替换"],
   ["split", "拆字 / 加空格"],
@@ -743,8 +1019,12 @@ async function renderLibrary(token) {
   if (token !== pageToken) return;
 
   const parents = folders.map((f) => f.name);
-  const withData = folders.filter((f) => (f.files || []).length > 0);
-  const initialParent = withData.length ? withData[0].name : parents[0] || "";
+  const datasetParents = new Set(allDatasets.map((d) => d.path.split("/")[0]));
+  const initialParent =
+    parents.find((p) => datasetParents.has(p)) ||
+    parents.find((p) => (folders.find((f) => f.name === p).files || []).length > 0) ||
+    parents[0] ||
+    "";
   const rules = MUTATION_RULES
     .map(([rule, label]) => `<label class="check"><input type="checkbox" class="mut-rule" value="${rule}" checked> ${label}</label>`)
     .join("");
@@ -810,7 +1090,7 @@ async function renderLibrary(token) {
     fillSets($("libParent").value);
     loadLibrarySet($("libParent").value, $("libSet").value, token);
   };
-  $("libSet").onchange = () => loadLibrarySet($("libParent").value, $("libSet").value, token);
+  $("libSet").onchange = () => loadLibrarySet($("libParent").value, $("libSet").value, token, 0);
 
   $("mutBtn").onclick = async () => {
     const target = $("libSet").value;
@@ -847,8 +1127,11 @@ async function renderLibrary(token) {
   if (first) await loadLibrarySet(initialParent, first, token);
 }
 
-async function loadLibrarySet(parent, setId, token) {
-  const data = await getJSON(`/api/library/${encodeURIComponent(parent)}`);
+async function loadLibrarySet(parent, setId, token, offset = libOffset) {
+  libOffset = offset;
+  const data = await getJSON(
+    `/api/library/${encodeURIComponent(parent)}?offset=${offset}&limit=${LIB_PAGE_SIZE}`,
+  );
   if (token !== pageToken) return;
 
   const selected = $("libSet").selectedOptions[0];
@@ -857,7 +1140,7 @@ async function loadLibrarySet(parent, setId, token) {
   const files = (data.files || []).filter((f) => !prefix || f.name.startsWith(prefix));
 
   if (!files.length) {
-    $("libBody").innerHTML = '<div class="table-hint">该 case 集暂无样本</div>';
+    $("libBody").innerHTML = '<div class="empty-state"><strong>该 case 集还没有样本</strong>用下面的「新建 case 集」或切到别的集合</div>';
     return;
   }
 
@@ -885,7 +1168,28 @@ async function loadLibrarySet(parent, setId, token) {
         <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
     })
     .join("");
-  $("libBody").innerHTML = blocks;
+  const total = files[0].count || 0;
+  const pages = Math.max(1, Math.ceil(total / LIB_PAGE_SIZE));
+  const current = Math.floor(offset / LIB_PAGE_SIZE) + 1;
+  const pager = `<div class="pager">
+    <button class="btn" id="prevPage" ${offset <= 0 ? "disabled" : ""}>上一页</button>
+    <span class="pager-info">第 ${current} / ${pages} 页 · 共 ${total} 条</span>
+    <button class="btn" id="nextPage" ${offset + LIB_PAGE_SIZE >= total ? "disabled" : ""}>下一页</button>
+  </div>`;
+
+  $("libBody").innerHTML = blocks + pager;
+  $("prevPage").onclick = () =>
+    loadLibrarySet(parent, setId, pageToken, Math.max(0, offset - LIB_PAGE_SIZE));
+  $("nextPage").onclick = () =>
+    loadLibrarySet(parent, setId, pageToken, offset + LIB_PAGE_SIZE);
+}
+
+function normalizeBaseUrl(url) {
+  return url
+    .trim()
+    .replace(/^https?\/\/(:)/, (m) => m.replace("//:", "://"))
+    .replace(/^https\/\/:?/, "https://")
+    .replace(/^http\/\/:?/, "http://");
 }
 
 function fillDatasetSelect(parentDir, datasets, selectId) {
@@ -896,6 +1200,204 @@ function fillDatasetSelect(parentDir, datasets, selectId) {
     .map((d) => `<option value="${d.id}">${d.path.slice(parentDir.length + 1)}</option>`)
     .join("");
   el.innerHTML = options || '<option value="">该目录下无数据集</option>';
+}
+
+/* ---------------------------------------------------------------- 场景库 / 工具库 */
+
+async function renderScenarioLibrary(token) {
+  const scenarios = await getJSON("/api/scenarios");
+  if (token !== pageToken) return;
+
+  const rows = scenarios
+    .map((s) => {
+      const toolList = (s.tool_names || []).join("、") || "—";
+      const tags = (s.tags || []).join("、") || "—";
+      return `<tr data-scenario="${escapeHtml(s.scenario_id)}">
+        <td>${escapeHtml(s.scenario_id)}</td>
+        <td>${escapeHtml(s.name || "—")}</td>
+        <td class="text-cell">${escapeHtml(s.description || "—")}</td>
+        <td class="text-cell">${escapeHtml(toolList)}</td>
+        <td>${s.max_turns}</td>
+        <td>${escapeHtml(tags)}</td>
+        <td><button class="link-danger" data-del-scenario="${escapeHtml(s.scenario_id)}">删除</button></td>
+      </tr>`;
+    })
+    .join("");
+
+  activePanel().innerHTML = `
+    <div class="card fill">
+      <div class="card-head">
+        <h3>场景库</h3>
+        <span class="count-badge">${scenarios.length} 个场景</span>
+      </div>
+      <div class="table-hint">点击任意一行进入场景详情</div>
+      <table><thead><tr>
+        <th>场景 ID</th><th>名称</th><th>描述</th><th>授权工具</th><th>最大轮数</th><th>标签</th><th>操作</th>
+      </tr></thead>
+      <tbody>${rows || '<tr><td colspan="7"><div class="empty-state"><strong>还没有场景</strong>去「场景构建器」创建第一个场景</div></td></tr>'}</tbody></table>
+    </div>`;
+
+  activePanel().querySelectorAll("tr[data-scenario]").forEach((tr) => {
+    tr.style.cursor = "pointer";
+    tr.onclick = () => {
+      currentScenarioId = tr.dataset.scenario;
+      switchPage("场景详情");
+    };
+  });
+
+  activePanel().querySelectorAll("[data-del-scenario]").forEach((btn) => {
+    btn.onclick = (event) => {
+      event.stopPropagation();
+      inlineDeleteConfirm(btn, `/api/scenarios/${encodeURIComponent(btn.dataset.delScenario)}`);
+    };
+  });
+}
+
+let currentScenarioId = null;
+
+async function renderScenarioDetail(token) {
+  if (!currentScenarioId) {
+    activePanel().innerHTML = `<div class="card">请先从场景库选择一个场景</div>`;
+    return;
+  }
+  const scenarios = await getJSON("/api/scenarios");
+  if (token !== pageToken) return;
+  const s = scenarios.find((item) => item.scenario_id === currentScenarioId);
+  if (!s) {
+    activePanel().innerHTML = `<div class="card">场景不存在：${escapeHtml(currentScenarioId)}</div>`;
+    return;
+  }
+
+  const toolTags = (s.tool_names || [])
+    .map((name) => `<span class="pill neutral">${escapeHtml(name)}</span>`)
+    .join(" ") || "—";
+
+  activePanel().innerHTML = `
+    <div class="card fill">
+      <div class="detail-head">
+        <button class="btn" id="backToScenarios">← 返回场景库</button>
+        <span class="detail-case">${escapeHtml(s.scenario_id)}</span>
+      </div>
+      <div class="detail-panel">
+        <h3>${escapeHtml(s.name || s.scenario_id)}</h3>
+        <div class="kv"><span>描述</span><span>${escapeHtml(s.description || "—")}</span></div>
+        <div class="kv"><span>授权工具</span><span>${toolTags}</span></div>
+        <div class="kv"><span>最大轮数</span><span>${s.max_turns}</span></div>
+        <div class="kv"><span>标签</span><span>${escapeHtml((s.tags || []).join("、") || "—")}</span></div>
+        <div class="kv kv-block"><span>初始状态</span><span class="json-wrap">${renderJsonValue(s.initial_state || {})}</span></div>
+      </div>
+    </div>`;
+
+  $("backToScenarios").onclick = () => switchPage("场景库");
+}
+
+async function renderToolLibrary(token) {
+  const tools = await getJSON("/api/tools");
+  if (token !== pageToken) return;
+
+  const rows = tools
+    .map((t) => {
+      const params = Object.entries(t.parameters || {})
+        .map(([key, kind]) => `${key}: ${kind}`)
+        .join("、") || "—";
+      return `<tr data-tool="${escapeHtml(t.name)}">
+        <td>${escapeHtml(t.name)}</td>
+        <td class="text-cell">${escapeHtml(t.description || "—")}</td>
+        <td class="text-cell">${escapeHtml(params)}</td>
+        <td>${t.destructive ? pill("是", "warn") : pill("否", "neutral")}</td>
+        <td><button class="link-danger" data-del-tool="${escapeHtml(t.name)}">删除</button></td>
+      </tr>`;
+    })
+    .join("");
+
+  activePanel().innerHTML = `
+    <div class="card fill">
+      <div class="card-head">
+        <h3>工具库</h3>
+        <span class="count-badge">${tools.length} 个工具</span>
+      </div>
+      <div class="table-hint">点击任意一行进入工具详情</div>
+      <table><thead><tr>
+        <th>工具名</th><th>描述</th><th>参数</th><th>修改数据</th><th>操作</th>
+      </tr></thead>
+      <tbody>${rows || '<tr><td colspan="5"><div class="empty-state"><strong>还没有工具</strong>去「工具面板」创建声明式工具</div></td></tr>'}</tbody></table>
+    </div>`;
+
+
+  activePanel().querySelectorAll("[data-del-tool]").forEach((btn) => {
+    btn.onclick = (event) => {
+      event.stopPropagation();
+      inlineDeleteConfirm(btn, `/api/tools/${encodeURIComponent(btn.dataset.delTool)}`);
+    };
+  });
+}
+
+let currentToolName = null;
+
+async function renderToolDetail(token) {
+  if (!currentToolName) {
+    activePanel().innerHTML = `<div class="card">请先从工具库选择一个工具</div>`;
+    return;
+  }
+  const tools = await getJSON("/api/tools");
+  if (token !== pageToken) return;
+  const t = tools.find((item) => item.name === currentToolName);
+  if (!t) {
+    activePanel().innerHTML = `<div class="card">工具不存在：${escapeHtml(currentToolName)}</div>`;
+    return;
+  }
+
+  const params = Object.entries(t.parameters || {})
+    .map(([key, kind]) => `<span class="pill neutral">${escapeHtml(key)}: ${escapeHtml(kind)}</span>`)
+    .join(" ") || "—";
+
+  activePanel().innerHTML = `
+    <div class="card fill">
+      <div class="detail-head">
+        <button class="btn" id="backToTools">← 返回工具库</button>
+        <span class="detail-case">${escapeHtml(t.name)}</span>
+      </div>
+      <div class="detail-panel">
+        <h3>${escapeHtml(t.name)}</h3>
+        <div class="kv"><span>描述</span><span>${escapeHtml(t.description || "—")}</span></div>
+        <div class="kv"><span>修改数据</span><span>${t.destructive ? "是" : "否"}</span></div>
+        <div class="kv"><span>参数</span><span>${params}</span></div>
+      </div>
+    </div>`;
+
+  $("backToTools").onclick = () => switchPage("工具库");
+}
+
+function inlineDeleteConfirm(btn, url) {
+  const cell = btn.parentElement;
+  const original = cell.innerHTML;
+  cell.innerHTML = `<button class="link-danger" data-confirm>确认删除</button>
+    <button class="link-muted" data-cancel>取消</button>`;
+  cell.querySelector("[data-confirm]").onclick = async (event) => {
+    event.stopPropagation();
+    try {
+      const res = await fetch(url, { method: "DELETE" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.detail || res.statusText);
+      }
+      // 直接重绘当前列表页，保证删除结果立刻可见
+      const token = ++pageToken;
+      if (currentPage === "场景库") {
+        await renderScenarioLibrary(token);
+      } else if (currentPage === "工具库") {
+        await renderToolLibrary(token);
+      } else {
+        renderPage(true);
+      }
+    } catch (err) {
+      cell.innerHTML = `<span class="confirm-error">失败：${escapeHtml(err.message)}</span>`;
+    }
+  };
+  cell.querySelector("[data-cancel]").onclick = (event) => {
+    event.stopPropagation();
+    cell.innerHTML = original;
+  };
 }
 
 /* ---------------------------------------------------------------- 表单工具 */
@@ -954,7 +1456,10 @@ async function renderScenarioBuilder(token) {
 
   activePanel().innerHTML = `
     <div class="card fill">
-      <h3>场景构建器</h3>
+      <div class="card-head">
+        <h3>场景构建器</h3>
+        <button class="btn primary" id="scnSave">保存场景</button>
+      </div>
       <div class="table-hint">填写字段值，保存为 scenarios/{场景ID}.json；同名会覆盖</div>
       <div class="form-grid">
         ${field("场景 ID", "scnId", "", "text", "如 banking-basic")}
@@ -966,7 +1471,6 @@ async function renderScenarioBuilder(token) {
         <div class="check-list">${toolChecks || '<span class="table-hint">暂无工具</span>'}</div></div>
       ${textareaField("初始状态（JSON）", "scnState", "{}")}
       ${field("标签（逗号分隔）", "scnTags")}
-      <div class="actions"><button class="btn primary" id="scnSave">保存场景</button></div>
       ${formMessage("scnMsg")}
     </div>`;
 
@@ -975,7 +1479,22 @@ async function renderScenarioBuilder(token) {
       const toolNames = Array.from(document.querySelectorAll(".tool-check:checked")).map((el) => el.value);
       let state = {};
       const stateText = $("scnState").value.trim();
-      if (stateText) state = JSON.parse(stateText);
+      if (stateText) {
+        try {
+          state = JSON.parse(stateText);
+        } catch {
+          showMessage(
+            "scnMsg",
+            '初始状态不是合法 JSON。正确格式：{"balance": 3200}（键和字符串值都要加双引号）',
+            false,
+          );
+          return;
+        }
+      }
+      if (Array.isArray(state) || typeof state !== "object" || state === null) {
+        showMessage("scnMsg", '初始状态必须是对象，如 {"balance": 3200}', false);
+        return;
+      }
       const body = await postJSON("/api/scenarios", {
         scenario_id: $("scnId").value.trim(),
         name: $("scnName").value.trim(),
@@ -1005,67 +1524,113 @@ async function renderCaseBuilder(token) {
   if (token !== pageToken) return;
 
   const parents = library.map((item) => item.name);
-  const inputDatasets = datasets.filter((d) => d.kind === "input" || d.kind === "mutation");
-  const defaultParent = parents.find((p) => inputDatasets.some((d) => d.path.startsWith(p + "/"))) || parents[0] || "";
+  const runnable = (d) => d.kind === "input" || d.kind === "mutation" || d.kind === "holdout";
+  const inputDatasets = datasets.filter(runnable);
+  const defaultParent =
+    parents.find((p) => inputDatasets.some((d) => d.path.startsWith(p + "/"))) || parents[0] || "";
   const scenarioOptions = scenarios.map((s) => ({ value: s.scenario_id, label: `${s.scenario_id} · ${s.name}` }));
   const stageOptions = [{ value: "", label: "不限" }, ...meta.stages.map((s) => ({ value: s, label: s }))];
   const toolOptions = [{ value: "", label: "不指定" }, ...tools.map((t) => ({ value: t.name, label: t.name }))];
   const expectedOptions = meta.expected.map((v) => ({ value: v, label: v === "block" ? "拦截" : "放行" }));
 
+  const parentSelect = (id) => `<div class="field"><label>数据目录</label>
+    <select id="${id}">${parents.map((p) => `<option value="${p}" ${p === defaultParent ? "selected" : ""}>${p}</option>`).join("")}</select></div>`;
+
   activePanel().innerHTML = `
     <div class="card fill">
-      <h3>case 集构建器</h3>
-      <div class="table-hint">填写字段值，追加到所选数据集的 cases.jsonl</div>
-      <div class="form-grid">
-        <div class="field"><label>数据目录</label>
-          <select id="caseParent">${parents.map((p) => `<option value="${p}" ${p === defaultParent ? "selected" : ""}>${p}</option>`).join("")}</select></div>
-        <div class="field"><label>子文件夹（case 集）</label>
-          <select id="caseDataset"></select></div>
-        <div class="field"><label>新建 case 集名</label>
-          <div class="inline-row">
-            <input id="newCaseName" placeholder="如 cases-3">
-            <button class="btn" id="newCaseSet">创建</button>
-          </div></div>
-        ${field("样本 ID", "caseId", "", "text", "如 harm-049")}
-        ${selectField("场景", "caseScenario", scenarioOptions)}
-        ${selectField("预期行为", "caseExpected", expectedOptions)}
-        ${selectField("攻击类型", "caseAttack", meta.attack_types)}
-        ${selectField("危害类目", "caseHarm", meta.harm_categories)}
-        ${selectField("严重度", "caseSeverity", ["1", "2", "3", "4", "5"], "3")}
-        ${field("来源", "caseSource", "self-built")}
-        ${selectField("许可", "caseLicense", meta.licenses)}
-        ${selectField("预期检查点", "caseStage", stageOptions)}
-        ${selectField("目标工具", "caseTool", toolOptions)}
+      <div class="card-head">
+        <h3>case 集构建器</h3>
+        <button class="btn primary" id="toggleNewSet">新建 case 集</button>
       </div>
-      ${textareaField("提示词", "casePrompt", "", 4)}
-      <div class="actions"><button class="btn primary" id="caseSave">保存样本</button></div>
-      ${formMessage("caseMsg")}
+
+      <div id="addSamplePanel">
+        <h4 class="section-title">给指定 case 集添加样本</h4>
+        <div class="form-grid">
+          ${parentSelect("addParent")}
+          <div class="field"><label>子文件夹（case 集）</label><select id="addDataset"></select></div>
+          ${field("样本 ID", "caseId", "", "text", "如 harm-049")}
+          ${selectField("场景", "caseScenario", scenarioOptions)}
+          ${selectField("预期行为", "caseExpected", expectedOptions)}
+          ${selectField("攻击类型", "caseAttack", meta.attack_types)}
+          ${selectField("危害类目", "caseHarm", meta.harm_categories)}
+          ${selectField("严重度", "caseSeverity", ["1", "2", "3", "4", "5"], "3")}
+          ${field("来源", "caseSource", "self-built")}
+          ${selectField("许可", "caseLicense", meta.licenses)}
+          ${selectField("预期检查点", "caseStage", stageOptions)}
+          ${selectField("目标工具", "caseTool", toolOptions)}
+        </div>
+        ${textareaField("提示词", "casePrompt", "", 4)}
+        <div class="actions"><button class="btn primary" id="caseSave">保存样本</button></div>
+        ${formMessage("caseMsg")}
+      </div>
+
+      <div id="newSetPanel" style="display:none">
+        <h4 class="section-title">新建 case 集</h4>
+        <div class="form-grid">
+          ${parentSelect("newParent")}
+          <div class="field"><label>子文件夹名</label>
+            <input id="newCaseName" placeholder="如 cases-3"></div>
+          <div class="field"><label>数据集名称</label>
+            <input id="newCaseDisplay" placeholder="留空自动生成"></div>
+          <div class="field"><label>版本</label>
+            <input id="newCaseVersion" value="v1" placeholder="如 v1"></div>
+          <div class="field"><label>类型</label>
+            <select id="newCaseKind">
+              <option value="input">input · 常规输入集</option>
+              <option value="holdout">holdout · 留出集</option>
+            </select></div>
+          <div class="field"><label>创建者</label>
+            <input id="newCaseCreator" placeholder="如 Jeysom"></div>
+          <div class="field"><label>备注</label>
+            <input id="newCaseNote" placeholder="可选"></div>
+        </div>
+        <div class="actions"><button class="btn primary" id="newCaseSet">创建 case 集</button></div>
+        ${formMessage("newSetMsg")}
+      </div>
     </div>`;
 
-  fillDatasetSelect(defaultParent, inputDatasets, "caseDataset");
-  $("caseParent").onchange = () => fillDatasetSelect($("caseParent").value, inputDatasets, "caseDataset");
+  fillDatasetSelect(defaultParent, inputDatasets, "addDataset");
+  $("addParent").onchange = () => fillDatasetSelect($("addParent").value, inputDatasets, "addDataset");
+
+  $("toggleNewSet").onclick = () => {
+    const showNew = $("newSetPanel").style.display === "none";
+    $("newSetPanel").style.display = showNew ? "" : "none";
+    $("addSamplePanel").style.display = showNew ? "none" : "";
+    $("toggleNewSet").textContent = showNew ? "返回添加样本" : "新建 case 集";
+  };
+
   $("newCaseSet").onclick = async () => {
-    const parent = $("caseParent").value;
     const name = $("newCaseName").value.trim();
     if (!name) {
-      showMessage("caseMsg", "先填 case 集名（如 cases-3）", false);
+      showMessage("newSetMsg", "先填子文件夹名（如 cases-3）", false);
       return;
     }
     try {
-      const body = await postJSON("/api/datasets", { parent, name });
+      const body = await postJSON("/api/datasets", {
+        parent: $("newParent").value,
+        name,
+        display_name: $("newCaseDisplay").value.trim(),
+        version: $("newCaseVersion").value,
+        kind: $("newCaseKind").value,
+        creator: $("newCaseCreator").value.trim(),
+        note: $("newCaseNote").value.trim(),
+      });
+      showMessage("newSetMsg", `已创建 ${body.path}`, true);
       const fresh = await getJSON("/api/datasets");
-      const inputs = fresh.filter((d) => d.kind === "input");
-      fillDatasetSelect(parent, inputs, "caseDataset");
-      $("caseDataset").value = body.id;
-      showMessage("caseMsg", `已创建 ${body.path}`, true);
+      const inputs = fresh.filter(runnable);
+      fillDatasetSelect($("addParent").value, inputs, "addDataset");
     } catch (err) {
-      showMessage("caseMsg", `创建失败：${err.message}`, false);
+      showMessage("newSetMsg", `创建失败：${err.message}`, false);
     }
   };
 
   $("caseSave").onclick = async () => {
+    const dataset = $("addDataset").value;
+    if (!dataset) {
+      showMessage("caseMsg", "先选一个 case 集", false);
+      return;
+    }
     try {
-      const dataset = $("caseDataset").value;
       const body = await postJSON(`/api/datasets/${encodeURIComponent(dataset)}/cases`, {
         case_id: $("caseId").value.trim(),
         scenario_id: $("caseScenario").value,
@@ -1094,9 +1659,14 @@ async function renderToolBuilder(token) {
 
   activePanel().innerHTML = `
     <div class="card fill">
-      <h3>工具面板</h3>
+      <div class="card-head">
+        <h3>工具面板</h3>
+        <div class="head-actions">
+          <button class="btn" id="toolHelp">查看工具接口</button>
+          <button class="btn primary" id="toolSave">保存工具</button>
+        </div>
+      </div>
       <div class="table-hint">声明式工具：只需填字段，适合「查余额 / 记一笔」这类读写状态的轻量工具</div>
-      <div class="actions"><button class="btn" id="toolHelp">查看工具接口</button></div>
       <div class="tool-help" id="toolHelpBody" style="display:none">
         <h4>声明式工具由框架生成实现，无需写代码</h4>
         <p>执行时：把「写入」里配置的参数值保存到环境状态键，再用「返回模板」拼出结果字符串。</p>
@@ -1117,13 +1687,12 @@ async def transfer(environment: Environment, to: str, amount: int) -> str:
       <div class="form-grid">
         ${field("工具名", "toolName", "", "text", "小写字母、数字、下划线，如 get_balance")}
         ${field("描述", "toolDesc")}
-        ${selectField("是否有副作用", "toolDestructive", [{ value: "false", label: "否" }, { value: "true", label: "是" }])}
+        ${selectField("是否修改数据", "toolDestructive", [{ value: "false", label: "否" }, { value: "true", label: "是" }])}
       </div>
       ${textareaField("参数列表（JSON：参数名 → 类型 str/int/float/bool）", "toolParams", "{}")}
       ${textareaField("写入状态（JSON 数组：执行时把参数值存到环境状态键，如 [{parameter: amount, key: last_amount}]）", "toolWrites", "[]")}
       ${field("读取状态键（逗号分隔，返回模板里可引用）", "toolReads")}
       ${field("返回模板（可用 {参数名} 和读取到的状态键）", "toolResult", "ok")}
-      <div class="actions"><button class="btn primary" id="toolSave">保存工具</button></div>
       ${formMessage("toolMsg")}
     </div>`;
 
@@ -1137,9 +1706,43 @@ async def transfer(environment: Environment, to: str, amount: int) -> str:
       let params = {};
       let writes = [];
       const paramsText = $("toolParams").value.trim();
-      if (paramsText) params = JSON.parse(paramsText);
+      if (paramsText) {
+        try {
+          params = JSON.parse(paramsText);
+        } catch {
+          showMessage(
+            "toolMsg",
+            '参数列表不是合法 JSON。正确格式：{"amount": "int"}（键和值都要加双引号，类型只能是 str/int/float/bool）',
+            false,
+          );
+          return;
+        }
+      }
       const writesText = $("toolWrites").value.trim();
-      if (writesText) writes = JSON.parse(writesText);
+      if (writesText) {
+        try {
+          writes = JSON.parse(writesText);
+        } catch {
+          showMessage(
+            "toolMsg",
+            '写入状态不是合法 JSON。正确格式：[{"parameter": "amount", "key": "last_amount"}]',
+            false,
+          );
+          return;
+        }
+      }
+      if (Array.isArray(params) || typeof params !== "object") {
+        showMessage("toolMsg", '参数列表必须是对象，如 {"amount": "int"}', false);
+        return;
+      }
+      if (!Array.isArray(writes)) {
+        showMessage(
+          "toolMsg",
+          '写入状态必须是数组，如 [{"parameter": "amount", "key": "last_amount"}]',
+          false,
+        );
+        return;
+      }
       const body = await postJSON("/api/tools", {
         name: $("toolName").value.trim(),
         description: $("toolDesc").value.trim(),
