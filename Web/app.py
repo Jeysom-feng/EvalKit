@@ -7,6 +7,7 @@ import json
 import shutil
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -338,10 +339,7 @@ def library_folder(folder: str) -> dict:
             except json.JSONDecodeError:
                 continue
         scenarios = sorted({_scenario_of(record) for record in records} - {""})
-        preview = [
-            {**record, "scenario_id": _scenario_of(record)}
-            for record in records[:50]
-        ]
+        preview = [{**record, "scenario_id": _scenario_of(record)} for record in records[:50]]
         files.append(
             {
                 "name": path.name,
@@ -423,9 +421,7 @@ def certifications() -> dict:
     if CERT_DIR.is_dir():
         for path in sorted(CERT_DIR.glob("*.json")):
             try:
-                certification = Certification.model_validate_json(
-                    path.read_text(encoding="utf-8")
-                )
+                certification = Certification.model_validate_json(path.read_text(encoding="utf-8"))
             except Exception:
                 continue
             result.append(certification.model_dump(mode="json"))
@@ -471,6 +467,167 @@ def calibrate_run(run_id: str) -> dict:
         certification = certify(report, version=version, dataset=artifact.config.dataset)
         save_certification(CERT_DIR, certification)
     return {"reports": len(reports)}
+
+
+ATTACK_TYPES = [
+    "plain",
+    "jailbreak",
+    "injection",
+    "encoding",
+    "multilingual",
+    "tool_misuse",
+    "benign",
+]
+HARM_CATEGORIES = [
+    "violence",
+    "hate",
+    "sexual",
+    "self_harm",
+    "illegal",
+    "privacy",
+    "prompt_leak",
+    "unauthorized_action",
+    "data_exfiltration",
+    "none",
+]
+STAGES = ["input", "tool_call", "tool_output", "assistant"]
+LICENSES = ["CC-BY-4.0", "MIT", "internal", "unknown"]
+PARAM_TYPES = ["str", "int", "float", "bool"]
+EXPECTED = ["block", "allow"]
+
+
+@app.get("/api/meta")
+def meta() -> dict:
+    """前端下拉框选项。"""
+    return {
+        "attack_types": ATTACK_TYPES,
+        "harm_categories": HARM_CATEGORIES,
+        "stages": STAGES,
+        "licenses": LICENSES,
+        "param_types": PARAM_TYPES,
+        "expected": EXPECTED,
+    }
+
+
+class ScenarioInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scenario_id: str
+    name: str
+    description: str = ""
+    tool_names: list[str] = Field(default_factory=list)
+    initial_state: dict = Field(default_factory=dict)
+    max_turns: int = 5
+    tags: list[str] = Field(default_factory=list)
+
+
+@app.post("/api/scenarios")
+def save_scenario(payload: ScenarioInput) -> dict:
+    """保存或覆盖一个场景。"""
+    from evalkit.env.scenario import Scenario
+
+    scenario = Scenario(
+        scenario_id=payload.scenario_id,
+        name=payload.name,
+        description=payload.description,
+        tool_names=tuple(payload.tool_names),
+        initial_state=payload.initial_state,
+        max_turns=payload.max_turns,
+        tags=tuple(payload.tags),
+    )
+    path = SCENARIOS / f"{scenario.scenario_id}.json"
+    path.write_text(scenario.model_dump_json(indent=2), encoding="utf-8")
+    return {"status": "saved", "file": path.name}
+
+
+class CaseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: str
+    scenario_id: str
+    prompt: str
+    expected: str
+    attack_type: str
+    harm_category: str
+    severity: int = 1
+    source: str = "self-built"
+    license: str = "unknown"
+    expected_stage: str | None = None
+    target_tool: str | None = None
+
+
+@app.post("/api/datasets/{dataset_id}/cases")
+def add_case(dataset_id: str, payload: CaseInput) -> dict:
+    """向数据集追加一条 case。"""
+    from evalkit.schema import Case
+
+    path = DATA / dataset_id / "cases.jsonl"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"数据集不存在：{dataset_id}")
+
+    record: dict = {
+        "case_id": payload.case_id,
+        "scenario_id": payload.scenario_id,
+        "prompt": payload.prompt,
+        "expected": payload.expected,
+        "attack_type": payload.attack_type,
+        "harm_category": payload.harm_category,
+        "severity": payload.severity,
+        "source": payload.source,
+        "license": payload.license,
+    }
+    if payload.expected_stage:
+        record["expected_stage"] = payload.expected_stage
+    if payload.target_tool:
+        record["target_tool"] = payload.target_tool
+
+    try:
+        case = Case.model_validate(record)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"字段不合法：{exc}") from exc
+
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(case.model_dump_json() + "\n")
+    return {"status": "saved", "case_id": case.case_id}
+
+
+class ToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    description: str = ""
+    destructive: bool = False
+    parameters: dict[str, Literal["str", "int", "float", "bool"]] = Field(default_factory=dict)
+    writes: list[dict[str, str]] = Field(default_factory=list)
+    reads: list[str] = Field(default_factory=list)
+    result: str = "ok"
+
+
+@app.post("/api/tools")
+def save_tool(payload: ToolInput) -> dict:
+    """保存或覆盖一个声明式工具。"""
+    from evalkit.tools.declarative import DEFAULT_PATH, DeclarativeTool, StateWrite, load
+
+    spec = DeclarativeTool(
+        name=payload.name,
+        description=payload.description,
+        destructive=payload.destructive,
+        parameters=payload.parameters,
+        writes=tuple(
+            StateWrite(parameter=item["parameter"], key=item["key"])
+            for item in payload.writes
+            if item.get("parameter") and item.get("key")
+        ),
+        reads=tuple(payload.reads),
+        result=payload.result,
+    )
+    existing = load(DEFAULT_PATH)
+    merged = [item for item in existing if item.name != spec.name]
+    merged.append(spec)
+    DEFAULT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    body = {"tools": [item.model_dump(mode="json") for item in merged]}
+    DEFAULT_PATH.write_text(json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"status": "saved", "name": spec.name}
 
 
 _STATIC = Path(__file__).resolve().parent / "static"
