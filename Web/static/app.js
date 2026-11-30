@@ -1,9 +1,7 @@
 /* EvalKit Web 前端 */
 
-const GROUPS = {
-  "评测": ["运行结果列表", "评测", "单条样本深度解析", "运行结果对比", "Judge校准", "样本库"],
-  "构建": ["场景构建器", "case 集构建器", "工具面板"],
-};
+const EVAL_PAGES = ["运行结果列表", "评测", "单条样本深度解析", "运行结果对比", "Judge校准", "样本库"];
+const BUILD_PAGES = ["场景构建器", "case 集构建器", "工具面板"];
 
 const NAV_LABEL = {
   "运行结果列表": "结果列表", "评测": "评测", "单条样本深度解析": "深度解析",
@@ -11,7 +9,6 @@ const NAV_LABEL = {
   "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具",
 };
 
-let currentGroup = "评测";
 let currentPage = "运行列表";
 let currentRunId = null;
 let pageToken = 0;   // 竞态保护：只渲染最新一次页面请求
@@ -48,7 +45,8 @@ function fmtRate(v) {
 function renderNav() {
   const box = $("navItems");
   box.innerHTML = "";
-  for (const name of GROUPS[currentGroup]) {
+
+  for (const name of EVAL_PAGES) {
     const btn = document.createElement("button");
     btn.className = "nav-item" + (name === currentPage ? " active" : "");
     btn.title = name;
@@ -56,26 +54,22 @@ function renderNav() {
     btn.onclick = () => switchPage(name);
     box.appendChild(btn);
   }
-}
 
-function renderSeg() {
-  const box = $("segBar");
-  box.innerHTML = "";
-  for (const group of Object.keys(GROUPS)) {
-    const btn = document.createElement("button");
-    btn.className = group === currentGroup ? "active" : "";
-    btn.textContent = group;
-    btn.onclick = () => switchGroup(group);
-    box.appendChild(btn);
-  }
-}
+  const label = document.createElement("div");
+  label.className = "nav-group-label";
+  label.textContent = "构建";
+  box.appendChild(label);
 
-function switchGroup(group) {
-  currentGroup = group;
-  currentPage = GROUPS[group][0];
-  renderSeg();
-  renderNav();
-  renderPage();
+  const select = document.createElement("select");
+  select.className = "nav-select";
+  select.innerHTML =
+    '<option value="">选择构建面板</option>' +
+    BUILD_PAGES.map((name) => `<option value="${name}">${name}</option>`).join("");
+  select.value = BUILD_PAGES.includes(currentPage) ? currentPage : "";
+  select.onchange = () => {
+    if (select.value) switchPage(select.value);
+  };
+  box.appendChild(select);
 }
 
 function switchPage(name) {
@@ -772,6 +766,8 @@ async function loadLibraryFolder(name, token) {
     .join("");
   $("libBody").innerHTML = blocks + `
     <div class="detail-panel">
+      <div class="actions"><button class="btn primary" id="mutToggle">变异生成</button></div>
+      <div id="mutPanel" style="display:none">
       <h3>变异生成</h3>
       <div class="table-hint">改写所选 case 集里 expected=block 的样本，新样本保存到 data/mutations/</div>
       <div class="form-grid">
@@ -799,7 +795,13 @@ async function loadLibraryFolder(name, token) {
         <div class="check-list">${ruleChecks}</div></div>
       <div class="actions"><button class="btn primary" id="mutBtn">生成变异样本</button></div>
       <div class="form-msg" id="mutMsg"></div>
+      </div>
     </div>`;
+
+  $("mutToggle").onclick = () => {
+    const panel = $("mutPanel");
+    panel.style.display = panel.style.display === "none" ? "" : "none";
+  };
 
   $("mutMode").onchange = () => {
     $("mutModelBox").style.display = $("mutMode").value === "llm" ? "" : "none";
@@ -1106,6 +1108,5 @@ async def transfer(environment: Environment, to: str, amount: int) -> str:
 /* ---------------------------------------------------------------- 入口 */
 
 $("refreshBtn").onclick = () => renderPage();
-renderSeg();
 renderNav();
 renderPage();

@@ -426,6 +426,27 @@ tbody tr { transition: background .14s ease; }
 .inline-row { display: flex; gap: 8px; align-items: center; }
 .inline-row input { flex: 1; }
 
+
+.nav-group-label {
+  width: 226px;
+  margin-top: 10px;
+  padding: 8px 20px 4px;
+  font-size: 11px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.nav-select {
+  width: 226px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--ink);
+}
+.nav-select:focus { outline: none; border-color: var(--ink-3); }
+
 /* ---------------------------------------------------------------- 响应式 */
 
 #page { flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
