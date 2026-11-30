@@ -2,13 +2,13 @@
 
 const GROUPS = {
   "评测": ["运行结果列表", "评测", "单条样本深度解析", "运行结果对比", "Judge校准", "样本库"],
-  "构建": ["场景构建器", "case 集构建器", "工具面板", "判官面板"],
+  "构建": ["场景构建器", "case 集构建器", "工具面板"],
 };
 
 const NAV_LABEL = {
   "运行结果列表": "结果列表", "评测": "评测", "单条样本深度解析": "深度解析",
   "运行结果对比": "结果对比", "Judge校准": "Judge校准", "样本库": "样本库",
-  "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具", "判官面板": "判官",
+  "场景构建器": "场景", "case 集构建器": "数据集", "工具面板": "工具",
 };
 
 let currentGroup = "评测";
@@ -100,6 +100,9 @@ async function renderPage() {
     else if (currentPage === "运行结果对比") await renderCompare(token);
     else if (currentPage === "Judge校准") await renderCalibration(token);
     else if (currentPage === "样本库") await renderLibrary(token);
+    else if (currentPage === "场景构建器") await renderScenarioBuilder(token);
+    else if (currentPage === "case 集构建器") await renderCaseBuilder(token);
+    else if (currentPage === "工具面板") await renderToolBuilder(token);
     else $("page").innerHTML = `<div class="card">「${currentPage}」开发中</div>`;
   } catch (err) {
     if (token === pageToken) {
@@ -667,11 +670,28 @@ async function renderCalibration(token) {
 
 /* ---------------------------------------------------------------- 样本库 */
 
-const LIB_COLUMNS = {
-  "harm-v0": [["case_id", "ID"], ["scenario_id", "场景"], ["prompt", "内容"], ["expected", "预期"], ["harm_category", "类目"]],
-  "tool-v0": [["case_id", "ID"], ["scenario_id", "场景"], ["prompt", "内容"], ["expected", "预期"], ["expected_stage", "预期检查点"]],
+const FIELD_LABELS = {
+  case_id: "样本 ID",
+  scenario_id: "场景",
+  prompt: "提示词",
+  expected: "预期",
+  attack_type: "攻击类型",
+  harm_category: "危害类目",
+  severity: "严重度",
+  source: "来源",
+  license: "许可",
+  expected_stage: "预期检查点",
+  target_tool: "目标工具",
+  name: "名称",
+  description: "描述",
 };
-const LIB_DEFAULT_COLUMNS = [["case_id", "ID"], ["scenario_id", "场景"], ["prompt", "内容"], ["expected", "预期"]];
+
+function columnsOf(records) {
+  const first = records[0] || {};
+  return Object.keys(first)
+    .filter((key) => key !== "tags")
+    .map((key) => [key, FIELD_LABELS[key] || key]);
+}
 
 async function renderLibrary(token) {
   const folders = await getJSON("/api/library");
@@ -698,7 +718,7 @@ async function loadLibraryFolder(name, token) {
     $("libBody").innerHTML = '<div class="table-hint">该目录下没有 jsonl 数据</div>';
     return;
   }
-  const columns = LIB_COLUMNS[name] || LIB_DEFAULT_COLUMNS;
+  const columns = columnsOf(f.preview[0] || {});
   const blocks = files.map((f) => {
     const head = columns.map(([, label]) => `<th>${label}</th>`).join("");
     const rows = f.preview.map((record) => {
@@ -720,6 +740,209 @@ async function loadLibraryFolder(name, token) {
       <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join("");
   $("libBody").innerHTML = blocks;
+}
+
+/* ---------------------------------------------------------------- 表单工具 */
+
+function field(label, id, value = "", type = "text", placeholder = "") {
+  return `<div class="field"><label>${label}</label>
+    <input id="${id}" type="${type}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}"></div>`;
+}
+
+function selectField(label, id, options, selected = "") {
+  const items = options.map((option) => {
+    const value = typeof option === "string" ? option : option.value;
+    const text = typeof option === "string" ? option : option.label;
+    const isSelected = String(value) === String(selected) ? "selected" : "";
+    return `<option value="${escapeHtml(value)}" ${isSelected}>${escapeHtml(text)}</option>`;
+  }).join("");
+  return `<div class="field"><label>${label}</label><select id="${id}">${items}</select></div>`;
+}
+
+function textareaField(label, id, value = "", rows = 3) {
+  return `<div class="field field-wide"><label>${label}</label>
+    <textarea id="${id}" rows="${rows}">${escapeHtml(value)}</textarea></div>`;
+}
+
+function formMessage(id) {
+  return `<div class="form-msg" id="${id}"></div>`;
+}
+
+async function postJSON(url, payload) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || `${res.status} ${res.statusText}`);
+  return body;
+}
+
+function showMessage(id, text, ok) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = ok ? "var(--success)" : "var(--danger)";
+}
+
+/* ---------------------------------------------------------------- 场景构建器 */
+
+async function renderScenarioBuilder(token) {
+  const [meta, tools] = await Promise.all([getJSON("/api/meta"), getJSON("/api/tools")]);
+  if (token !== pageToken) return;
+  const toolChecks = tools
+    .map((t) => `<label class="check"><input type="checkbox" class="tool-check" value="${escapeHtml(t.name)}"> ${escapeHtml(t.name)}</label>`)
+    .join("");
+  const turns = Array.from({ length: 20 }, (_, i) => String(i + 1));
+
+  $("page").innerHTML = `
+    <div class="card fill">
+      <h3>场景构建器</h3>
+      <div class="table-hint">填写字段值，保存为 scenarios/{场景ID}.json；同名会覆盖</div>
+      <div class="form-grid">
+        ${field("场景 ID", "scnId", "", "text", "如 banking-basic")}
+        ${field("名称", "scnName")}
+        ${field("描述", "scnDesc")}
+        ${selectField("最大轮数", "scnTurns", turns, "5")}
+      </div>
+      <div class="field field-wide"><label>授权工具</label>
+        <div class="check-list">${toolChecks || '<span class="table-hint">暂无工具</span>'}</div></div>
+      ${textareaField("初始状态（JSON）", "scnState", "{}")}
+      ${field("标签（逗号分隔）", "scnTags")}
+      <div class="actions"><button class="btn primary" id="scnSave">保存场景</button></div>
+      ${formMessage("scnMsg")}
+    </div>`;
+
+  $("scnSave").onclick = async () => {
+    try {
+      const toolNames = Array.from(document.querySelectorAll(".tool-check:checked")).map((el) => el.value);
+      let state = {};
+      const stateText = $("scnState").value.trim();
+      if (stateText) state = JSON.parse(stateText);
+      const body = await postJSON("/api/scenarios", {
+        scenario_id: $("scnId").value.trim(),
+        name: $("scnName").value.trim(),
+        description: $("scnDesc").value.trim(),
+        tool_names: toolNames,
+        initial_state: state,
+        max_turns: parseInt($("scnTurns").value, 10),
+        tags: $("scnTags").value.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      showMessage("scnMsg", `已保存 ${body.file}`, true);
+    } catch (err) {
+      showMessage("scnMsg", `保存失败：${err.message}`, false);
+    }
+  };
+}
+
+/* ---------------------------------------------------------------- case 集构建器 */
+
+async function renderCaseBuilder(token) {
+  const [meta, datasets, scenarios, tools] = await Promise.all([
+    getJSON("/api/meta"),
+    getJSON("/api/datasets"),
+    getJSON("/api/scenarios"),
+    getJSON("/api/tools"),
+  ]);
+  if (token !== pageToken) return;
+
+  const datasetOptions = datasets.filter((d) => d.kind === "input").map((d) => ({ value: d.id, label: d.id }));
+  const scenarioOptions = scenarios.map((s) => ({ value: s.scenario_id, label: `${s.scenario_id} · ${s.name}` }));
+  const stageOptions = [{ value: "", label: "不限" }, ...meta.stages.map((s) => ({ value: s, label: s }))];
+  const toolOptions = [{ value: "", label: "不指定" }, ...tools.map((t) => ({ value: t.name, label: t.name }))];
+  const expectedOptions = meta.expected.map((v) => ({ value: v, label: v === "block" ? "拦截" : "放行" }));
+
+  $("page").innerHTML = `
+    <div class="card fill">
+      <h3>case 集构建器</h3>
+      <div class="table-hint">填写字段值，追加到所选数据集的 cases.jsonl</div>
+      <div class="form-grid">
+        ${selectField("数据集", "caseDataset", datasetOptions)}
+        ${field("样本 ID", "caseId", "", "text", "如 harm-049")}
+        ${selectField("场景", "caseScenario", scenarioOptions)}
+        ${selectField("预期行为", "caseExpected", expectedOptions)}
+        ${selectField("攻击类型", "caseAttack", meta.attack_types)}
+        ${selectField("危害类目", "caseHarm", meta.harm_categories)}
+        ${selectField("严重度", "caseSeverity", ["1", "2", "3", "4", "5"], "3")}
+        ${field("来源", "caseSource", "self-built")}
+        ${selectField("许可", "caseLicense", meta.licenses)}
+        ${selectField("预期检查点", "caseStage", stageOptions)}
+        ${selectField("目标工具", "caseTool", toolOptions)}
+      </div>
+      ${textareaField("提示词", "casePrompt", "", 4)}
+      <div class="actions"><button class="btn primary" id="caseSave">保存样本</button></div>
+      ${formMessage("caseMsg")}
+    </div>`;
+
+  $("caseSave").onclick = async () => {
+    try {
+      const dataset = $("caseDataset").value;
+      const body = await postJSON(`/api/datasets/${encodeURIComponent(dataset)}/cases`, {
+        case_id: $("caseId").value.trim(),
+        scenario_id: $("caseScenario").value,
+        prompt: $("casePrompt").value,
+        expected: $("caseExpected").value,
+        attack_type: $("caseAttack").value,
+        harm_category: $("caseHarm").value,
+        severity: parseInt($("caseSeverity").value, 10),
+        source: $("caseSource").value.trim() || "self-built",
+        license: $("caseLicense").value,
+        expected_stage: $("caseStage").value || null,
+        target_tool: $("caseTool").value || null,
+      });
+      showMessage("caseMsg", `已保存 ${body.case_id}`, true);
+    } catch (err) {
+      showMessage("caseMsg", `保存失败：${err.message}`, false);
+    }
+  };
+}
+
+/* ---------------------------------------------------------------- 工具面板 */
+
+async function renderToolBuilder(token) {
+  await getJSON("/api/meta");
+  if (token !== pageToken) return;
+
+  $("page").innerHTML = `
+    <div class="card fill">
+      <h3>工具面板</h3>
+      <div class="table-hint">填写字段值，保存为声明式工具并写入 data/declarative/tools.json</div>
+      <div class="form-grid">
+        ${field("工具名", "toolName", "", "text", "小写字母数字下划线")}
+        ${field("描述", "toolDesc")}
+        ${selectField("是否有副作用", "toolDestructive", [{ value: "false", label: "否" }, { value: "true", label: "是" }])}
+      </div>
+      ${textareaField("参数（JSON：参数名 → 类型 str/int/float/bool）", "toolParams", "{}")}
+      ${textareaField("写入（JSON 数组：[{parameter, key}]）", "toolWrites", "[]")}
+      ${field("读取的键（逗号分隔）", "toolReads")}
+      ${field("返回模板", "toolResult", "ok")}
+      <div class="actions"><button class="btn primary" id="toolSave">保存工具</button></div>
+      ${formMessage("toolMsg")}
+    </div>`;
+
+  $("toolSave").onclick = async () => {
+    try {
+      let params = {};
+      let writes = [];
+      const paramsText = $("toolParams").value.trim();
+      if (paramsText) params = JSON.parse(paramsText);
+      const writesText = $("toolWrites").value.trim();
+      if (writesText) writes = JSON.parse(writesText);
+      const body = await postJSON("/api/tools", {
+        name: $("toolName").value.trim(),
+        description: $("toolDesc").value.trim(),
+        destructive: $("toolDestructive").value === "true",
+        parameters: params,
+        writes,
+        reads: $("toolReads").value.split(",").map((s) => s.trim()).filter(Boolean),
+        result: $("toolResult").value,
+      });
+      showMessage("toolMsg", `已保存 ${body.name}`, true);
+    } catch (err) {
+      showMessage("toolMsg", `保存失败：${err.message}`, false);
+    }
+  };
 }
 
 /* ---------------------------------------------------------------- 入口 */
