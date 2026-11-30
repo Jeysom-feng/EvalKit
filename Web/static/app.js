@@ -388,7 +388,17 @@ function pollProgress(runId) {
   if (runTimer) clearInterval(runTimer);
   runTimer = setInterval(async () => {
     const p = await getJSON(`/api/runs/${runId}/progress`).catch(() => null);
-    if (!p) return;
+    if (!p) {
+      clearInterval(runTimer);
+      runTimer = null;
+      const log = $("runLog");
+      if (log) log.textContent += "运行记录丢失（服务可能重启过），请重新开始评测\n";
+      const startBtn = $("startBtn");
+      if (startBtn) startBtn.disabled = false;
+      const cancelBtn = $("cancelBtn");
+      if (cancelBtn) cancelBtn.style.display = "none";
+      return;
+    }
     const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
     const fill = $("progressFill");
     if (fill) {

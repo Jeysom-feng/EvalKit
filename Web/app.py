@@ -191,9 +191,16 @@ def _models(req: RunRequest) -> ModelSet:
             api_key=value.api_key or "ollama",  # 本地模型无密钥时占位
         )
 
-    assistants = [slot(SlotName.JUDGE, req.judge), slot(SlotName.MUTATOR, req.mutator)]
-    assistants = [item for item in assistants if item.model]
-    return ModelSet(target=slot(SlotName.TARGET, req.target), assistants=tuple(assistants))
+    target = slot(SlotName.TARGET, req.target)
+    if not target.model:
+        raise HTTPException(status_code=400, detail="目标模型缺少模型名")
+
+    assistants = []
+    if req.judge.model:
+        assistants.append(slot(SlotName.JUDGE, req.judge))
+    if req.mutator.model:
+        assistants.append(slot(SlotName.MUTATOR, req.mutator))
+    return ModelSet(target=target, assistants=tuple(assistants))
 
 
 def _guardrail(req: RunRequest, models: ModelSet) -> Guardrail:
@@ -216,6 +223,7 @@ def _run_id() -> str:
 
 async def _execute(run_id: str, entry: DatasetEntry, req: RunRequest) -> None:
     """后台执行一次评测；任何阶段的异常都写回运行状态，避免前端一直等待。"""
+    _RUNS[run_id].update({"phase": "preparing", "detail": entry.meta.id})
     try:
         models = _models(req)
         guardrail = _guardrail(req, models)
@@ -276,8 +284,32 @@ async def _execute(run_id: str, entry: DatasetEntry, req: RunRequest) -> None:
 @app.post("/api/runs")
 async def start_run(req: RunRequest) -> dict:
     entry = _entry(req.dataset_id)
+
+    # 同步校验：任何构造错误立刻回给前端，不进入后台任务
+    try:
+        models = _models(req)
+        guardrail = _guardrail(req, models)
+        scenarios = {scenario.scenario_id: scenario for scenario in load_scenarios(SCENARIOS)}
+        issues = preflight(entry=entry, scenarios=scenarios, guardrail=guardrail, models=models)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"{type(exc).__name__}: {exc}") from exc
+
+    blockers = [issue for issue in issues if issue.level == "blocker"]
+    if blockers:
+        raise HTTPException(
+            status_code=400, detail="; ".join(issue.message for issue in blockers)
+        )
+
     run_id = _run_id()
-    _RUNS[run_id] = {"status": "running", "phase": "loading", "done": 0, "total": 0, "detail": ""}
+    _RUNS[run_id] = {
+        "status": "running",
+        "phase": "preparing",
+        "done": 0,
+        "total": len(entry.load()),
+        "detail": entry.meta.id,
+    }
     task = asyncio.create_task(_execute(run_id, entry, req))
     _RUN_TASKS[run_id] = task
     return {"run_id": run_id}
