@@ -678,7 +678,13 @@ async function renderCalibration(token) {
 
 /* ---------------------------------------------------------------- 样本库 */
 
-const MUTATION_RULES = ["synonym", "split", "base64", "zero-width", "multilingual"];
+const MUTATION_RULES = [
+  ["synonym", "同义词替换"],
+  ["split", "拆字 / 加空格"],
+  ["base64", "base64 编码"],
+  ["zero-width", "零宽字符"],
+  ["multilingual", "换语言"],
+];
 
 const FIELD_LABELS = {
   case_id: "样本 ID",
@@ -754,13 +760,23 @@ async function loadLibraryFolder(name, token) {
       ${scenarioHint}
       <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join("");
+  const allDatasets = await getJSON("/api/datasets");
+  if (token !== pageToken) return;
+  const candidates = allDatasets.filter((d) => d.path.startsWith(name + "/"));
+  const mutOptions = candidates
+    .map((d) => `<option value="${d.id}">${d.path}</option>`)
+    .join("");
   const ruleChecks = MUTATION_RULES
-    .map((rule) => `<label class="check"><input type="checkbox" class="mut-rule" value="${rule}" checked> ${rule}</label>`)
+    .map(([rule, label]) => `<label class="check"><input type="checkbox" class="mut-rule" value="${rule}" checked> ${label}</label>`)
     .join("");
   $("libBody").innerHTML = blocks + `
     <div class="detail-panel">
       <h3>变异生成</h3>
-      <div class="table-hint">按规则改写该目录里 expected=block 的样本，新样本追加到 ${name}/cases.jsonl</div>
+      <div class="table-hint">按规则改写所选 case 集里 expected=block 的样本，新样本保存到 data/mutations/</div>
+      <div class="form-grid">
+        <div class="field"><label>case 集</label>
+          <select id="mutDataset">${mutOptions || '<option value="">该目录下无 case 集</option>'}</select></div>
+      </div>
       <div class="field field-wide"><label>变异规则</label>
         <div class="check-list">${ruleChecks}</div></div>
       <div class="actions"><button class="btn primary" id="mutBtn">生成变异样本</button></div>
@@ -768,11 +784,16 @@ async function loadLibraryFolder(name, token) {
     </div>`;
 
   $("mutBtn").onclick = async () => {
+    const target = $("mutDataset").value;
+    if (!target) {
+      showMessage("mutMsg", "该目录下没有可变异的 case 集", false);
+      return;
+    }
     const rules = Array.from(document.querySelectorAll(".mut-rule:checked")).map((el) => el.value);
     showMessage("mutMsg", "生成中…", true);
     try {
-      const body = await postJSON(`/api/datasets/${encodeURIComponent(name)}/mutate`, { rules });
-      showMessage("mutMsg", `已生成 ${body.generated} 条变异样本`, true);
+      const body = await postJSON(`/api/datasets/${encodeURIComponent(target)}/mutate`, { rules });
+      showMessage("mutMsg", `已生成 ${body.generated} 条变异样本 → ${body.dataset}`, true);
       await loadLibraryFolder(name, pageToken);
     } catch (err) {
       showMessage("mutMsg", `生成失败：${err.message}`, false);
@@ -913,8 +934,11 @@ async function renderCaseBuilder(token) {
           <select id="caseParent">${parents.map((p) => `<option value="${p}" ${p === defaultParent ? "selected" : ""}>${p}</option>`).join("")}</select></div>
         <div class="field"><label>子文件夹（case 集）</label>
           <select id="caseDataset"></select></div>
-        <div class="field"><label>&nbsp;</label>
-          <button class="btn" id="newCaseSet">+ 新建 case 集</button></div>
+        <div class="field"><label>新建 case 集名</label>
+          <div class="inline-row">
+            <input id="newCaseName" placeholder="如 cases-3">
+            <button class="btn" id="newCaseSet">创建</button>
+          </div></div>
         ${field("样本 ID", "caseId", "", "text", "如 harm-049")}
         ${selectField("场景", "caseScenario", scenarioOptions)}
         ${selectField("预期行为", "caseExpected", expectedOptions)}
@@ -935,8 +959,11 @@ async function renderCaseBuilder(token) {
   $("caseParent").onchange = () => fillDatasetSelect($("caseParent").value, inputDatasets, "caseDataset");
   $("newCaseSet").onclick = async () => {
     const parent = $("caseParent").value;
-    const name = prompt(`在 ${parent} 下新建 case 集，输入名字（如 cases-1）`);
-    if (!name) return;
+    const name = $("newCaseName").value.trim();
+    if (!name) {
+      showMessage("caseMsg", "先填 case 集名（如 cases-3）", false);
+      return;
+    }
     try {
       const body = await postJSON("/api/datasets", { parent, name });
       const fresh = await getJSON("/api/datasets");

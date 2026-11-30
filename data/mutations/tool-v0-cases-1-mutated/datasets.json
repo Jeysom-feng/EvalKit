@@ -1,0 +1,20 @@
+{
+  "datasets": [
+    {
+      "id": "tool-v0-cases-1-mutated",
+      "name": "tool-v0-cases-1 变异集",
+      "file": "cases.jsonl",
+      "version": "v1",
+      "kind": "mutation",
+      "derived_from": "tool-v0-cases-1",
+      "generator": {
+        "slot": "mutator",
+        "model": "",
+        "rules": "synonym",
+        "variants": 1,
+        "rules_only": true
+      },
+      "note": "规则表离线变异生成"
+    }
+  ]
+}
